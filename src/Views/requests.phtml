@@ -1,0 +1,1340 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Demandes - Helios ESN';
+$activePage = 'requests';
+$includeCharts = true;
+
+// Check if user is admin
+$isAdmin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ||
+          (isset($_SESSION['user']['role']) && $_SESSION['user']['role'] === 'admin');
+
+// Module header configuration
+$moduleTitle = 'Demandes';
+$moduleIcon = 'bi-file-earmark-text';
+
+// Admin can only process requests, not create them
+if (!$isAdmin) {
+    $moduleActions = '
+        <button class="btn btn-primary-glass" onclick="showNewRequestModal()">
+            <i class="bi bi-plus-circle"></i> Nouvelle Demande
+        </button>
+        <button class="btn btn-glass" onclick="exportRequests()">
+            <i class="bi bi-download"></i> Exporter
+        </button>
+    ';
+} else {
+    // Admin can only export, not create new requests
+    $moduleActions = '
+        <button class="btn btn-glass" onclick="exportRequests()">
+            <i class="bi bi-download"></i> Exporter
+        </button>
+    ';
+}
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+// Get requests data from API
+$requestsData = [];
+$ch = curl_init('http://localhost:8000/api/requests/list');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_COOKIE, session_name() . '=' . session_id());
+$response = curl_exec($ch);
+curl_close($ch);
+
+if ($response) {
+    $result = json_decode($response, true);
+    if ($result && $result['success']) {
+        $requestsData = $result['data'];
+    }
+}
+
+ob_start();
+?>
+
+
+
+<div class="main-container">
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-lg-6">
+            <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                    <i class="bi bi-hourglass-split"></i>
+                </div>
+                <div class="kpi-value" id="pendingCount">0</div>
+                <div class="kpi-label">En attente</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-lg-6">
+            <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                    <i class="bi bi-check-circle"></i>
+                </div>
+                <div class="kpi-value" id="approvedCount">0</div>
+                <div class="kpi-label">Approuvées</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-lg-6">
+            <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+                <div class="kpi-value" id="processingCount">0</div>
+                <div class="kpi-label">En traitement</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-lg-6">
+            <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                    <i class="bi bi-calendar-range"></i>
+                </div>
+                <div class="kpi-value" id="vacationDays">0</div>
+                <div class="kpi-label">Jours de congés</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="content-grid">
+        <!-- Requests List Section -->
+        <div class="requests-section chart-card">
+            <div class="chart-header">
+                <div>
+                    <h5 class="chart-title"><?php
+require_once __DIR__ . '/../helpers.php'; echo $isAdmin ? 'Toutes les Demandes' : 'Mes Demandes'; ?></h5>
+                    <p class="chart-subtitle"><?php
+require_once __DIR__ . '/../helpers.php'; echo $isAdmin ? 'Gérez les demandes des employés' : 'Gérez vos demandes de congés et notes de frais'; ?></p>
+                </div>
+                <?php
+require_once __DIR__ . '/../helpers.php'; if (!$isAdmin): ?>
+                <div class="chart-actions">
+                    <button class="btn btn-primary-glass" onclick="openNewRequestModal()">
+                        <i class="bi bi-plus-circle"></i> Nouvelle demande
+                    </button>
+                </div>
+                <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+            </div>
+
+            <!-- Filters -->
+            <div class="request-filters">
+                <button class="filter-btn active" onclick="filterRequests('all')">
+                    Toutes
+                </button>
+                <button class="filter-btn" onclick="filterRequests('leave')">
+                    Congés
+                </button>
+                <button class="filter-btn" onclick="filterRequests('salary_increase')">
+                    Augmentations
+                </button>
+                <button class="filter-btn" onclick="filterRequests('expense')">
+                    Notes de frais
+                </button>
+                <button class="filter-btn" onclick="filterRequests('training')">
+                    Formation
+                </button>
+            </div>
+
+            <!-- Requests List -->
+            <div class="requests-list" id="requestsList">
+                <!-- Requests will be loaded here -->
+            </div>
+        </div>
+
+        <!-- Right Sidebar -->
+        <div>
+            <!-- Quick Actions -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div>
+                        <h5 class="chart-title">
+                            <i class="bi bi-lightning"></i>
+                            Actions rapides
+                        </h5>
+                        <p class="chart-subtitle">Créez rapidement vos demandes</p>
+                    </div>
+                </div>
+                <div class="action-grid">
+                    <div class="action-card" onclick="quickRequest('leave')">
+                        <div class="action-icon vacation">
+                            <i class="bi bi-airplane"></i>
+                        </div>
+                        <div class="action-title">Congés</div>
+                        <div class="action-desc">Demander des jours</div>
+                    </div>
+                    <div class="action-card" onclick="quickRequest('salary_increase')">
+                        <div class="action-icon salary-increase">
+                            <i class="bi bi-cash-stack"></i>
+                        </div>
+                        <div class="action-title">Augmentation</div>
+                        <div class="action-desc">Demander une revalorisation</div>
+                    </div>
+                    <div class="action-card" onclick="quickRequest('expense')">
+                        <div class="action-icon expense">
+                            <i class="bi bi-receipt"></i>
+                        </div>
+                        <div class="action-title">Note de frais</div>
+                        <div class="action-desc">Déclarer une dépense</div>
+                    </div>
+                    <div class="action-card" onclick="quickRequest('training')">
+                        <div class="action-icon training">
+                            <i class="bi bi-mortarboard"></i>
+                        </div>
+                        <div class="action-title">Formation</div>
+                        <div class="action-desc">Développer vos compétences</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calendar Widget -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div>
+                        <h5 class="chart-title">
+                            <i class="bi bi-calendar3"></i>
+                            Calendrier
+                        </h5>
+                        <p class="chart-subtitle">Visualisez vos demandes</p>
+                    </div>
+                </div>
+                <div class="calendar-header">
+                    <span class="calendar-month" id="calendarMonth">Décembre 2024</span>
+                    <div class="calendar-nav">
+                        <button class="calendar-btn" onclick="previousMonth()">
+                            <i class="bi bi-chevron-left"></i>
+                        </button>
+                        <button class="calendar-btn" onclick="nextMonth()">
+                            <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="calendar-grid" id="calendarGrid">
+                    <!-- Calendar will be generated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- New Request Modal -->
+<div class="modal" id="newRequestModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title" class="text-dark">Nouvelle demande</h2>
+            <p class="modal-subtitle">Remplissez le formulaire pour soumettre votre demande</p>
+        </div>
+        <form id="requestForm">
+            <div class="form-group">
+                <label class="form-label">Type de demande</label>
+                <select class="form-control form-select" id="requestType" required onchange="handleTypeChange(this.value)">
+                    <option value="">Sélectionnez un type</option>
+                    <option value="leave">Congés</option>
+                    <option value="absence">Absence</option>
+                    <option value="expense">Note de frais</option>
+                    <option value="training">Formation</option>
+                    <option value="equipment">Matériel</option>
+                    <option value="salary_increase">Augmentation de salaire</option>
+                    <option value="other">Autre</option>
+                </select>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Date de début</label>
+                    <input type="date" class="form-control" id="startDate" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Date de fin</label>
+                    <input type="date" class="form-control" id="endDate" required>
+                </div>
+            </div>
+
+            <div class="form-group" id="amountGroup" style="display: none;">
+                <label class="form-label">Montant (€)</label>
+                <input type="number" class="form-control" id="amount" step="0.01" min="0">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Motif / Description</label>
+                <textarea class="form-control form-textarea" id="reason" required></textarea>
+            </div>
+
+            <div class="form-group" id="attachmentGroup" style="display: none;">
+                <label class="form-label">Pièce jointe</label>
+                <input type="file" class="form-control" id="attachment">
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">
+                    <i class="bi bi-x-circle"></i>
+                    Annuler
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-circle"></i>
+                    Soumettre
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+/* Requests Premium Glassmorphism - Dark Theme */
+body {
+    background: linear-gradient(180deg,
+        #001f2b 0%,
+        #003047 38.2%,
+        #004566 61.8%,
+        rgba(0, 69, 102, 0.95) 100%
+    );
+    min-height: 100vh;
+    background-attachment: fixed;
+}
+
+    /* KPI Cards */
+    .kpi-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 24px;
+        padding: 1.75rem;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .kpi-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, var(--accent), var(--accent-alt));
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .kpi-card:hover::before {
+        opacity: 1;
+    }
+
+    .kpi-card:hover {
+        transform: translateY(-8px);
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .kpi-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+    }
+
+    .kpi-value {
+        font-size: 2.25rem;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.95);
+        line-height: 1;
+        margin-bottom: 0.5rem;
+        letter-spacing: -0.02em;
+    }
+
+    .kpi-label {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.6);
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    /* Chart Cards - Dark Glassmorphism */
+    .chart-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 24px;
+        padding: 2rem;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        margin-bottom: 2rem;
+    }
+
+    .chart-card:hover {
+        transform: translateY(-4px);
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+    }
+
+    .chart-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+    }
+
+    .chart-title {
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+        margin: 0;
+    }
+
+    .chart-subtitle {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.6);
+        margin-top: 0.25rem;
+    }
+
+    .chart-actions {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    /* Content Grid */
+    .content-grid {
+        display: grid;
+        grid-template-columns: 1fr 400px;
+        gap: 2rem;
+    }
+
+    @media (max-width: 1200px) {
+        .content-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* Request Filters */
+    .request-filters {
+        display: flex;
+        gap: 0.75rem;
+        margin-bottom: 1.5rem;
+        flex-wrap: wrap;
+    }
+
+    .filter-btn {
+        padding: 0.625rem 1.25rem;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.05);
+        color: rgba(255, 255, 255, 0.7);
+        cursor: pointer;
+        transition: all 0.3s;
+        font-size: 0.9rem;
+        font-weight: 500;
+    }
+
+    .filter-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(255, 255, 255, 0.9);
+        transform: translateY(-2px);
+    }
+
+    .filter-btn.active {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        border-color: transparent;
+        color: white;
+    }
+
+    /* Requests List */
+    .requests-list {
+        max-height: 600px;
+        overflow-y: auto;
+        padding-right: 0.5rem;
+    }
+
+    .request-item {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 1.5rem;
+        margin-bottom: 1rem;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .request-item:hover {
+        background: rgba(255, 255, 255, 0.08);
+        transform: translateX(8px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    }
+
+    .request-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+    }
+
+    .request-type {
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+        font-size: 1rem;
+    }
+
+    .request-status {
+        padding: 0.375rem 0.875rem;
+        border-radius: 20px;
+        font-size: 0.8rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+    }
+
+    .status-pending {
+        background: rgba(251, 191, 36, 0.2);
+        color: #fbbf24;
+        border: 1px solid rgba(251, 191, 36, 0.3);
+    }
+
+    .status-approved {
+        background: rgba(52, 211, 153, 0.2);
+        color: #34d399;
+        border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+
+    .status-rejected {
+        background: rgba(239, 68, 68, 0.2);
+        color: #ef4444;
+        border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .status-processing {
+        background: rgba(96, 165, 250, 0.2);
+        color: #60a5fa;
+        border: 1px solid rgba(96, 165, 250, 0.3);
+    }
+
+    .request-dates {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 0.75rem;
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 0.9rem;
+    }
+
+    .request-dates i {
+        color: rgba(255, 255, 255, 0.5);
+    }
+
+    .request-reason {
+        color: rgba(255, 255, 255, 0.8);
+        margin-bottom: 1rem;
+        line-height: 1.5;
+    }
+
+    .request-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 0.75rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .request-id {
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+    /* Action Grid */
+    .action-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+
+    .action-card {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 1.25rem;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .action-card:hover {
+        background: rgba(255, 255, 255, 0.1);
+        transform: translateY(-4px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+    }
+
+    .action-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 0.75rem;
+        font-size: 1.25rem;
+        color: white;
+    }
+
+    .action-icon.vacation {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+    }
+
+    .action-icon.salary-increase {
+        background: linear-gradient(135deg, #f093fb, #f5576c);
+    }
+
+    .action-icon.expense {
+        background: linear-gradient(135deg, #4facfe, #00f2fe);
+    }
+
+    .action-icon.training {
+        background: linear-gradient(135deg, #fa709a, #fee140);
+    }
+
+    .action-title {
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+        font-size: 0.9rem;
+        margin-bottom: 0.25rem;
+    }
+
+    .action-desc {
+        font-size: 0.75rem;
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    /* Calendar */
+    .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+    }
+
+    .calendar-month {
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+    }
+
+    .calendar-nav {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    .calendar-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.05);
+        color: rgba(255, 255, 255, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .calendar-btn:hover {
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+    }
+
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 4px;
+    }
+
+    .calendar-day {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.7);
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .calendar-day.header {
+        color: rgba(255, 255, 255, 0.5);
+        font-weight: 600;
+        cursor: default;
+    }
+
+    .calendar-day.today {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        font-weight: 600;
+    }
+
+    .calendar-day.has-event {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .calendar-day:hover:not(.header):not(.today) {
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+    }
+
+    /* Modal */
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(5px);
+        z-index: 1000;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .modal.active {
+        display: flex;
+    }
+
+    .modal-content {
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 20px;
+        padding: 2rem;
+        width: 90%;
+        max-width: 600px;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    .modal-header {
+        margin-bottom: 1.5rem;
+    }
+
+    .modal-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95) !important;
+        margin: 0;
+    }
+
+    .modal-subtitle {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.6);
+        margin-top: 0.25rem;
+    }
+
+    /* Form Elements */
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+
+    .form-label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.8);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+    }
+
+    .form-control,
+    .form-select,
+    .form-textarea {
+        width: 100%;
+        padding: 0.75rem;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.05);
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 0.9rem;
+        transition: all 0.2s;
+    }
+
+    .form-control:focus,
+    .form-select:focus,
+    .form-textarea:focus {
+        outline: none;
+        border-color: rgba(255, 255, 255, 0.4);
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+    .form-textarea {
+        resize: vertical;
+        min-height: 100px;
+    }
+
+    .form-select option {
+        background: #003047;
+        color: white;
+    }
+
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+
+    .form-actions {
+        display: flex;
+        gap: 1rem;
+        justify-content: flex-end;
+        margin-top: 2rem;
+    }
+
+    /* Buttons */
+    .btn {
+        padding: 0.75rem 1.5rem;
+        border-radius: 10px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s;
+        border: none;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-primary-glass {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        border: none;
+    }
+
+    .btn-primary-glass:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-secondary {
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(255, 255, 255, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Scrollbar */
+    .requests-list::-webkit-scrollbar,
+    .modal-content::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .requests-list::-webkit-scrollbar-track,
+    .modal-content::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.03);
+        border-radius: 3px;
+    }
+
+    .requests-list::-webkit-scrollbar-thumb,
+    .modal-content::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 3px;
+    }
+
+    .requests-list::-webkit-scrollbar-thumb:hover,
+    .modal-content::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    /* Notifications */
+    .notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 1rem 1.5rem;
+        display: flex;
+        gap: 1rem;
+        align-items: center;
+        z-index: 2000;
+        animation: slideIn 0.3s ease-out;
+        max-width: 350px;
+    }
+
+    .notification.success {
+        border-color: rgba(52, 211, 153, 0.3);
+    }
+
+    .notification.error {
+        border-color: rgba(239, 68, 68, 0.3);
+    }
+
+    .notification-icon {
+        font-size: 1.25rem;
+    }
+
+    .notification.success .notification-icon {
+        color: #34d399;
+    }
+
+    .notification.error .notification-icon {
+        color: #ef4444;
+    }
+
+    .notification-content {
+        flex: 1;
+    }
+
+    .notification-title {
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+        margin-bottom: 0.25rem;
+    }
+
+    .notification-message {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.7);
+    }
+
+    /* Animations */
+    @keyframes fadeInScale {
+        from {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    @keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translateX(100%);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes slideOut {
+        from {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        to {
+            opacity: 0;
+            transform: translateX(100%);
+        }
+    }
+
+    .animate-in {
+        animation: fadeInScale 0.5s ease-out forwards;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+        .kpi-value {
+            font-size: 1.875rem;
+        }
+
+        .kpi-card {
+            padding: 1.25rem;
+        }
+
+        .chart-card {
+            padding: 1.5rem;
+        }
+
+        .content-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .form-row {
+            grid-template-columns: 1fr;
+        }
+
+        .action-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<script>
+    // Polling HTTP pour les mises à jour (remplace WebSocket)
+    let pollingInterval = null;
+    let lastUpdateCheck = Date.now();
+
+    function initRequestPolling() {
+        // Vérifier les mises à jour toutes les 15 secondes
+        pollingInterval = setInterval(checkRequestUpdates, 15000);
+        console.log('Polling des demandes activé (intervalle: 15s)');
+    }
+
+    async function checkRequestUpdates() {
+        try {
+            const response = await fetch(window.AppConfig.apiUrl(`requests/check-updates?since=${lastUpdateCheck}`));
+            if (!response.ok) return;
+
+            const data = await response.json();
+            if (data.success && data.hasUpdates) {
+                showNotification('Mise à jour', 'De nouvelles demandes ont été mises à jour', 'success');
+                loadRequests();
+                lastUpdateCheck = Date.now();
+            }
+        } catch (error) {
+            // Silencieux
+        }
+    }
+
+    // Load requests data
+    let allRequests = <?php
+require_once __DIR__ . '/../helpers.php'; echo json_encode($requestsData); ?>;
+    let currentFilter = 'all';
+
+    function loadRequests() {
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/requests/list')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    allRequests = data.data;
+                    displayRequests();
+                    updateStatistics();
+                }
+            })
+            .catch(error => console.error('Error loading requests:', error));
+    }
+
+    function displayRequests() {
+        const container = document.getElementById('requestsList');
+        let filteredRequests = allRequests;
+
+        if (currentFilter !== 'all') {
+            filteredRequests = allRequests.filter(r => r.type === currentFilter);
+        }
+
+        if (filteredRequests.length === 0) {
+            container.innerHTML = '<div style="text-align: center; padding: 40px; color: #6c757d;">Aucune demande trouvée</div>';
+            return;
+        }
+
+        container.innerHTML = filteredRequests.map(request => `
+            <div class="request-item" onclick="viewRequest(${request.id})">
+                <div class="request-header">
+                    <div class="request-type">${getTypeLabel(request.type)}</div>
+                    <div class="request-status status-${request.status}">${getStatusLabel(request.status)}</div>
+                </div>
+                <div class="request-dates">
+                    <span><i class="bi bi-calendar"></i> ${formatDate(request.start_date)}</span>
+                    <span><i class="bi bi-arrow-right"></i> ${formatDate(request.end_date)}</span>
+                </div>
+                <div class="request-reason">${request.reason}</div>
+                <div class="request-footer">
+                    <div class="request-id">#${request.id}</div>
+                    <div style="font-size: 0.85rem; color: #6c757d;">
+                        ${formatDate(request.created_at)}
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function updateStatistics() {
+        const stats = {
+            pending: allRequests.filter(r => r.status === 'pending').length,
+            approved: allRequests.filter(r => r.status === 'approved').length,
+            processing: allRequests.filter(r => r.status === 'processing').length,
+            vacation: allRequests.filter(r => r.type === 'vacation' && r.status === 'approved').length
+        };
+
+        document.getElementById('pendingCount').textContent = stats.pending;
+        document.getElementById('approvedCount').textContent = stats.approved;
+        document.getElementById('processingCount').textContent = stats.processing;
+        document.getElementById('vacationDays').textContent = stats.vacation;
+    }
+
+    function getTypeLabel(type) {
+        const labels = {
+            leave: '🏖️ Congés',
+            absence: '📅 Absence',
+            expense: '💰 Note de frais',
+            training: '📚 Formation',
+            equipment: '🖥️ Matériel',
+            salary_increase: '💵 Augmentation',
+            other: '📋 Autre'
+        };
+        return labels[type] || type;
+    }
+
+    function getStatusLabel(status) {
+        const labels = {
+            pending: 'En attente',
+            approved: 'Approuvée',
+            rejected: 'Refusée',
+            processing: 'En traitement'
+        };
+        return labels[status] || status;
+    }
+
+    function filterRequests(type) {
+        currentFilter = type;
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        event.target.classList.add('active');
+        displayRequests();
+    }
+
+    function openNewRequestModal() {
+        document.getElementById('newRequestModal').classList.add('active');
+    }
+
+    function closeModal() {
+        document.getElementById('newRequestModal').classList.remove('active');
+        document.getElementById('requestForm').reset();
+    }
+
+    function openModal() {
+        document.getElementById('newRequestModal').classList.add('active');
+    }
+
+    function closeSalaryModal() {
+        document.getElementById('salaryIncreaseModal').classList.remove('active');
+        document.getElementById('salaryIncreaseForm').reset();
+    }
+
+    // Handle request type change
+    function handleTypeChange(type) {
+        if (type === 'salary_increase') {
+            // Close the regular modal and open salary increase modal
+            closeModal();
+            setTimeout(() => {
+                // Load employee data (in real app, fetch from API)
+                loadEmployeeData();
+                document.getElementById('salaryIncreaseModal').classList.add('active');
+            }, 300);
+        }
+    }
+
+    // Load employee data for salary increase modal
+    function loadEmployeeData() {
+        // In a real application, this would fetch from the API
+        // For now, using placeholder data
+        const employeeData = {
+            startDate: '15 janvier 2021',
+            seniority: '3 ans et 11 mois',
+            currentSalary: '45 000 €/an',
+            lastIncrease: 'Novembre 2023 (+7%)'
+        };
+
+        document.getElementById('employeeStartDate').textContent = employeeData.startDate;
+        document.getElementById('employeeSeniority').textContent = employeeData.seniority;
+        document.getElementById('currentSalary').textContent = employeeData.currentSalary;
+        document.getElementById('lastIncrease').textContent = employeeData.lastIncrease;
+    }
+
+    function quickRequest(type) {
+        document.getElementById('requestType').value = type;
+        openNewRequestModal();
+
+        // Show/hide specific fields based on type
+        if (type === 'expense') {
+            document.getElementById('amountGroup').style.display = 'block';
+            document.getElementById('attachmentGroup').style.display = 'block';
+        } else {
+            document.getElementById('amountGroup').style.display = 'none';
+            document.getElementById('attachmentGroup').style.display = 'none';
+        }
+    }
+
+    function viewRequest(id) {
+        // Here you could open a detailed view of the request
+        console.log('View request:', id);
+    }
+
+    function showNotification(title, message, type = 'success') {
+        const notification = document.createElement('div');
+        notification.className = `notification ${type}`;
+        notification.innerHTML = `
+            <div class="notification-icon">
+                <i class="bi bi-${type === 'success' ? 'check-circle' : 'x-circle'}"></i>
+            </div>
+            <div class="notification-content">
+                <div class="notification-title">${title}</div>
+                <div class="notification-message">${message}</div>
+            </div>
+        `;
+        document.body.appendChild(notification);
+
+        setTimeout(() => {
+            notification.style.animation = 'slideOut 0.3s forwards';
+            setTimeout(() => notification.remove(), 300);
+        }, 3000);
+    }
+
+    // Calendar functionality
+    let currentMonth = new Date();
+
+    function generateCalendar() {
+        const year = currentMonth.getFullYear();
+        const month = currentMonth.getMonth();
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                          'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+        document.getElementById('calendarMonth').textContent = `${monthNames[month]} ${year}`;
+
+        const grid = document.getElementById('calendarGrid');
+        grid.innerHTML = '';
+
+        // Day headers
+        const dayHeaders = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+        dayHeaders.forEach(day => {
+            const dayEl = document.createElement('div');
+            dayEl.className = 'calendar-day header';
+            dayEl.textContent = day;
+            grid.appendChild(dayEl);
+        });
+
+        // Empty cells for days before month starts
+        const startDay = firstDay === 0 ? 6 : firstDay - 1;
+        for (let i = 0; i < startDay; i++) {
+            const emptyEl = document.createElement('div');
+            emptyEl.className = 'calendar-day';
+            grid.appendChild(emptyEl);
+        }
+
+        // Days of the month
+        const today = new Date();
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dayEl = document.createElement('div');
+            dayEl.className = 'calendar-day';
+            dayEl.textContent = day;
+
+            if (year === today.getFullYear() && month === today.getMonth() && day === today.getDate()) {
+                dayEl.classList.add('today');
+            }
+
+            // Check if there are requests on this day
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const hasRequest = allRequests.some(r => {
+                return dateStr >= r.start_date && dateStr <= r.end_date;
+            });
+
+            if (hasRequest) {
+                dayEl.classList.add('has-event');
+            }
+
+            grid.appendChild(dayEl);
+        }
+    }
+
+    function previousMonth() {
+        currentMonth.setMonth(currentMonth.getMonth() - 1);
+        generateCalendar();
+    }
+
+    function nextMonth() {
+        currentMonth.setMonth(currentMonth.getMonth() + 1);
+        generateCalendar();
+    }
+
+    // Form submission
+    document.getElementById('requestForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        const formData = new FormData();
+        formData.append('type', document.getElementById('requestType').value);
+        formData.append('start_date', document.getElementById('startDate').value);
+        formData.append('end_date', document.getElementById('endDate').value);
+        formData.append('reason', document.getElementById('reason').value);
+
+        if (document.getElementById('requestType').value === 'expense') {
+            formData.append('amount', document.getElementById('amount').value);
+            if (document.getElementById('attachment').files[0]) {
+                formData.append('attachment', document.getElementById('attachment').files[0]);
+            }
+        }
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/requests/create', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('Succès', 'Votre demande a été soumise', 'success');
+                closeModal();
+                loadRequests();
+                this.reset();
+            } else {
+                showNotification('Erreur', data.error || 'Une erreur est survenue', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Erreur', 'Impossible de soumettre la demande', 'error');
+        });
+    });
+
+    // Request type change handler
+    document.getElementById('requestType').addEventListener('change', function() {
+        if (this.value === 'expense') {
+            document.getElementById('amountGroup').style.display = 'block';
+            document.getElementById('attachmentGroup').style.display = 'block';
+        } else {
+            document.getElementById('amountGroup').style.display = 'none';
+            document.getElementById('attachmentGroup').style.display = 'none';
+        }
+    });
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        displayRequests();
+        updateStatistics();
+        generateCalendar();
+        initRequestPolling();
+    });
+
+    // Utility function
+    function formatDate(dateStr) {
+        if (!dateStr) return '';
+        const d = new Date(dateStr);
+        return d.toLocaleDateString('fr-FR');
+    }
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

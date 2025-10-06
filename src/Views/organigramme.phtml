@@ -1,0 +1,2841 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Organigramme - Helios ESN';
+$activePage = 'organigramme';
+$includeCharts = false;
+
+// Check if user is admin - Using the correct session variable from Helios system
+$isAdmin = (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'admin') ||
+          (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ||
+          (isset($_SESSION['user']['role']) && $_SESSION['user']['role'] === 'admin');
+
+// Module header configuration
+$moduleTitle = 'Organigramme';
+$moduleIcon = 'bi-diagram-3';
+
+if ($isAdmin) {
+    $moduleActions = '
+        <div class="btn-group">
+            <button class="btn btn-glass" id="viewModeBtn" onclick="setViewMode(\'hierarchy\')" data-bs-toggle="tooltip" title="Vue Hiérarchique">
+                <i class="bi bi-diagram-3"></i>
+            </button>
+            <button class="btn btn-glass" id="viewModeGrid" onclick="setViewMode(\'grid\')" data-bs-toggle="tooltip" title="Vue Grille">
+                <i class="bi bi-grid-3x3"></i>
+            </button>
+        </div>
+        <button class="btn btn-info-glass" id="manageLevelsBtn" onclick="openLevelManager()">
+            <i class="bi bi-layers"></i> Gérer Niveaux
+        </button>
+        <button class="btn btn-primary-glass" id="editModeBtn" onclick="toggleEditMode()">
+            <i class="bi bi-pencil-square"></i> Mode Édition
+        </button>
+        <button class="btn btn-success-glass" id="saveBtn" onclick="saveOrgChart()" style="display: none;">
+            <i class="bi bi-save"></i> Sauvegarder
+        </button>
+        <button class="btn btn-glass" onclick="exportOrgChart()">
+            <i class="bi bi-download"></i> Exporter
+        </button>
+    ';
+} else {
+    $moduleActions = '
+        <button class="btn btn-glass" onclick="exportOrgChart()">
+            <i class="bi bi-download"></i> Exporter
+        </button>
+    ';
+}
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+// Users will be loaded via JavaScript API like in the users module
+
+// Start output buffering for content
+ob_start();
+?>
+
+<!-- Page specific styles -->
+<style>
+/* Enhanced Modern Dynamic Organigramme Design System */
+:root {
+    --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --success-gradient: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%);
+    --warning-gradient: linear-gradient(135deg, #ffd89b 0%, #19547b 100%);
+    --danger-gradient: linear-gradient(135deg, #fc466b 0%, #3f5efb 100%);
+    --info-gradient: linear-gradient(135deg, #36d1dc 0%, #5b86e5 100%);
+    --card-bg: rgba(255, 255, 255, 0.08);
+    --card-hover-bg: rgba(255, 255, 255, 0.12);
+    --border-color: rgba(255, 255, 255, 0.1);
+    --text-primary: rgba(255, 255, 255, 0.95);
+    --text-secondary: rgba(255, 255, 255, 0.7);
+    --text-muted: rgba(255, 255, 255, 0.5);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.1);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.15);
+    --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.2);
+}
+
+/* Background is handled by template-glassmorphism.phtml */
+
+/* FORCE Container to stay within bounds */
+* {
+    box-sizing: border-box;
+}
+
+/* Let the template handle body styles */
+
+/* Organigramme Wrapper - Main container */
+.organigramme-wrapper {
+    width: 100%;
+    max-width: 100%;
+    padding: 1rem;
+    overflow-x: hidden; /* Prevent horizontal overflow */
+    box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+    .organigramme-wrapper {
+        max-width: 100%;
+    }
+}
+
+/* Container Layout - Flexbox with proper containment */
+.org-container {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1rem;
+    position: relative;
+    min-height: 700px;
+    width: 100%;
+    max-width: calc(100% - 2rem); /* Account for wrapper padding */
+    box-sizing: border-box;
+    contain: layout; /* Contain layout to prevent overflow */
+}
+
+/* Enhanced Left Panel - Staff Pool */
+.staff-panel {
+    width: 320px;
+    flex: 0 0 320px;
+    background: var(--card-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 24px;
+    padding: 1.5rem;
+    position: sticky;
+    top: 1rem;
+    height: calc(100vh - 120px); /* Use almost full viewport height */
+    max-height: calc(100vh - 120px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; /* Prevent panel overflow */
+    transition: opacity 0.3s ease;
+    box-shadow: var(--shadow-md);
+    box-sizing: border-box;
+}
+
+.staff-panel .panel-header {
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.staff-panel .panel-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+    position: relative;
+}
+
+.staff-panel .panel-title .badge {
+    margin-left: auto;
+    background: var(--primary-gradient);
+    color: white;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    position: relative;
+    top: 2px; /* Descend le badge légèrement pour éviter qu'il soit tronqué */
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    white-space: nowrap;
+}
+
+.staff-panel .panel-subtitle {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.staff-panel .panel-header {
+    flex-shrink: 0; /* Don't shrink header */
+    margin-bottom: 1rem;
+}
+
+.staff-panel .search-filter-section {
+    margin-bottom: 1rem;
+    flex-shrink: 0; /* Don't shrink search/filter section */
+}
+
+.staff-panel .search-box {
+    position: relative;
+    margin-bottom: 1rem;
+    flex-shrink: 0; /* Don't shrink search box */
+}
+
+.staff-panel .search-icon {
+    position: absolute;
+    left: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.staff-panel .search-input {
+    width: 100%;
+    padding: 0.75rem 1rem 0.75rem 2.75rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    transition: all 0.3s;
+}
+
+.staff-panel .search-input:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(100, 126, 234, 0.5);
+    box-shadow: 0 0 0 4px rgba(100, 126, 234, 0.1);
+}
+
+.staff-panel .role-filters {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.staff-panel .filter-chip {
+    padding: 0.5rem 1rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.staff-panel .filter-chip:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+    transform: translateY(-2px);
+}
+
+.staff-panel .filter-chip.active {
+    background: var(--primary-gradient);
+    color: white;
+    border-color: transparent;
+}
+
+.staff-panel .stats-bar {
+    padding: 0.75rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    display: flex;
+    flex-shrink: 0; /* Don't shrink stats bar */
+    justify-content: space-between;
+    align-items: center;
+}
+
+.staff-panel .stat-item {
+    text-align: center;
+}
+
+.staff-panel .stat-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.staff-panel .stat-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.125rem;
+}
+
+.staff-panel.hidden {
+    display: none; /* Simply hide instead of complex transforms */
+}
+
+/* Level Manager Modal */
+.level-manager-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(5px);
+    z-index: 10000;
+    animation: fadeIn 0.3s ease;
+}
+
+.level-manager-modal.show {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.level-manager-content {
+    background: var(--card-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 24px;
+    width: 90%;
+    max-width: 800px;
+    max-height: 85vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    animation: slideInUp 0.3s ease;
+}
+
+@keyframes slideInUp {
+    from {
+        transform: translateY(100px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.level-manager-header {
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.level-manager-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.level-manager-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+}
+
+.level-manager-footer {
+    padding: 1.5rem;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Level List */
+.levels-list {
+    margin-bottom: 2rem;
+}
+
+.level-item {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: all 0.3s;
+    position: relative;
+    cursor: move;
+}
+
+.level-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateX(4px);
+}
+
+.level-item.dragging {
+    opacity: 0.5;
+}
+
+.drag-handle {
+    color: var(--text-muted);
+    cursor: grab;
+    font-size: 1.2rem;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+.level-icon-display {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: white;
+}
+
+.level-info {
+    flex: 1;
+}
+
+.level-name {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 1.1rem;
+    margin-bottom: 0.25rem;
+}
+
+.level-description {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+.level-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.level-action-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.level-action-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.1);
+}
+
+.level-action-btn.edit {
+    color: #00bfff;
+}
+
+.level-action-btn.delete {
+    color: #ef4444;
+}
+
+/* Add Level Form */
+.add-level-form {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 16px;
+    padding: 1.5rem;
+}
+
+.form-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.form-row {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.form-group {
+    flex: 1;
+}
+
+.form-label {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+}
+
+.form-input {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    transition: all 0.3s;
+}
+
+.form-input:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(100, 126, 234, 0.5);
+    box-shadow: 0 0 0 4px rgba(100, 126, 234, 0.1);
+}
+
+/* Icon Picker */
+.icon-picker {
+    position: relative;
+}
+
+.icon-picker-trigger {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+}
+
+.icon-preview {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    background: var(--primary-gradient);
+    color: white;
+}
+
+.icon-picker-dropdown {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 0.5rem;
+    background: var(--card-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 1rem;
+    max-height: 300px;
+    overflow-y: auto;
+    z-index: 1000;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+}
+
+.icon-picker-dropdown.show {
+    display: block;
+    animation: fadeIn 0.2s ease;
+}
+
+.icon-search {
+    width: 100%;
+    padding: 0.5rem 1rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+}
+
+.icon-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.5rem;
+}
+
+.icon-option {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.icon-option:hover {
+    background: rgba(100, 126, 234, 0.2);
+    color: var(--text-primary);
+    transform: scale(1.1);
+}
+
+.icon-option.selected {
+    background: var(--primary-gradient);
+    color: white;
+}
+
+/* Color Picker */
+.color-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.5rem;
+}
+
+.color-option {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+}
+
+.color-option:hover {
+    transform: scale(1.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.color-option.selected::after {
+    content: '✓';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 1.25rem;
+    font-weight: bold;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* Hierarchy Container */
+.hierarchy-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1rem;
+    min-height: 600px;
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+}
+
+.hierarchy-level {
+    position: relative;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadeInUp 0.5s forwards;
+}
+
+.hierarchy-level.sortable-ghost {
+    opacity: 0.4;
+}
+
+.level-header {
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.level-badge {
+    padding: 0.5rem 1.5rem;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: white;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.level-controls {
+    margin-left: auto;
+    display: flex;
+    gap: 0.5rem;
+}
+
+.level-control-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.level-control-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: var(--text-primary);
+}
+
+/* Chart Area - Flex container that grows properly */
+.chart-area {
+    flex: 1 1 auto; /* Allow shrinking */
+    min-width: 0; /* Critical for flex items to shrink properly */
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 1rem;
+    min-height: 700px;
+    overflow-x: auto;
+    overflow-y: auto;
+    box-sizing: border-box;
+    max-width: 100%; /* Ensure it doesn't overflow */
+}
+
+/* When staff panel is hidden, chart still respects container */
+.staff-panel.hidden ~ .chart-area {
+    flex: 1;
+}
+
+/* Prevent chart content from overflowing */
+.chart-area > * {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* Enhanced Drop Zone */
+.drop-zone {
+    min-height: 160px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 2px dashed rgba(255, 255, 255, 0.15);
+    border-radius: 20px;
+    padding: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    position: relative;
+    transition: all 0.3s;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+}
+
+.drop-zone.has-items {
+    border-style: solid;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.drop-zone-counter {
+    position: absolute;
+    top: 3px;
+    right: 20px;
+    background: var(--primary-gradient);
+    color: white;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+}
+
+.drop-zone.drag-over {
+    background: rgba(100, 126, 234, 0.1);
+    border-color: rgba(100, 126, 234, 0.5);
+    box-shadow: 0 0 30px rgba(100, 126, 234, 0.2);
+    transform: scale(1.02);
+}
+
+/* Staff and other existing styles remain the same ... */
+
+/* Buttons */
+.btn-info-glass {
+    background: rgba(36, 209, 220, 0.1);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(36, 209, 220, 0.3);
+    color: #24d1dc;
+    transition: all 0.3s;
+}
+
+.btn-info-glass:hover {
+    background: rgba(36, 209, 220, 0.2);
+    border-color: rgba(36, 209, 220, 0.5);
+    box-shadow: 0 4px 12px rgba(36, 209, 220, 0.3);
+    transform: translateY(-2px);
+}
+
+.btn-warning-glass {
+    background: rgba(251, 191, 36, 0.1);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    color: #fbbf24;
+}
+
+.btn-warning-glass:hover {
+    background: rgba(251, 191, 36, 0.2);
+    border-color: rgba(251, 191, 36, 0.5);
+    box-shadow: 0 4px 12px rgba(251, 191, 36, 0.3);
+}
+
+/* Enhanced edit banner */
+.edit-banner {
+    background: rgba(100, 126, 234, 0.1);
+    border: 1px solid rgba(100, 126, 234, 0.3);
+    border-radius: 16px;
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    animation: slideDown 0.3s ease;
+}
+
+.banner-content {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--text-primary);
+}
+
+.banner-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Level control button styles */
+.level-control-btn.delete {
+    color: #ef4444;
+}
+
+.level-control-btn.delete:hover {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.5);
+}
+
+.level-control-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+/* Staff card enhancements */
+.staff-card[data-assigned="true"] {
+    opacity: 0.6;
+}
+
+.assigned-indicator {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    color: #10b981;
+    font-size: 1.25rem;
+}
+
+.staff-department {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.staff-empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.staff-empty-state i {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+}
+
+/* Toast notifications */
+.toast-notification {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--card-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--text-primary);
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transform: translateY(20px);
+    transition: all 0.3s;
+    z-index: 10000;
+    max-width: 400px;
+}
+
+.toast-notification.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.toast-success {
+    border-color: rgba(16, 185, 129, 0.5);
+    background: rgba(16, 185, 129, 0.1);
+}
+
+.toast-warning {
+    border-color: rgba(251, 191, 36, 0.5);
+    background: rgba(251, 191, 36, 0.1);
+}
+
+.toast-error {
+    border-color: rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.toast-info {
+    border-color: rgba(59, 130, 246, 0.5);
+    background: rgba(59, 130, 246, 0.1);
+}
+
+/* Add level inline button */
+.add-level-inline {
+    display: flex;
+    justify-content: center;
+    padding: 2rem;
+    margin-top: 2rem;
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes fadeInUp {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+</style>
+
+<!-- Organigramme Content v2.1 - Fixed -->
+<div class="organigramme-wrapper" data-version="2.1-fixed">
+
+
+<div class="org-container">
+    <!-- Enhanced Staff Panel - Always visible in edit mode -->
+    <div class="staff-panel hidden" id="staffPanel">
+        <div class="panel-header">
+            <div class="panel-title">
+                <i class="bi bi-people-fill"></i>
+                Équipe Disponible
+                <span class="badge" id="totalMembersBadge">0 membres</span>
+            </div>
+            <div class="panel-subtitle">
+                Glissez et déposez les membres dans les niveaux appropriés
+            </div>
+        </div>
+
+        <!-- Statistics Bar -->
+        <div class="stats-bar">
+            <div class="stat-item">
+                <div class="stat-value" id="totalUsersCount">0</div>
+                <div class="stat-label">Total</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="assignedCount">0</div>
+                <div class="stat-label">Assignés</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="unassignedCount">0</div>
+                <div class="stat-label">Non assignés</div>
+            </div>
+        </div>
+
+        <div class="search-filter-section">
+            <div class="search-box">
+                <i class="bi bi-search search-icon"></i>
+                <input type="text"
+                       class="search-input"
+                       placeholder="Rechercher par nom, poste, département..."
+                       id="searchStaff"
+                       onkeyup="filterStaffList()">
+            </div>
+
+            <div class="role-filters">
+                <div class="filter-chip active" data-role="all" onclick="filterByRole('all')">
+                    <i class="bi bi-people"></i> Tous
+                </div>
+                <div class="filter-chip" data-role="admin" onclick="filterByRole('admin')">
+                    <i class="bi bi-shield"></i> Admin
+                </div>
+                <div class="filter-chip" data-role="consultant" onclick="filterByRole('consultant')">
+                    <i class="bi bi-briefcase"></i> Consultant
+                </div>
+                <div class="filter-chip" data-role="staff" onclick="filterByRole('staff')">
+                    <i class="bi bi-person-badge"></i> Staff
+                </div>
+                <div class="filter-chip" data-role="alternant" onclick="filterByRole('alternant')">
+                    <i class="bi bi-mortarboard"></i> Alternant
+                </div>
+                <div class="filter-chip" data-role="unassigned" onclick="filterByRole('unassigned')">
+                    <i class="bi bi-exclamation-circle"></i> Non assignés
+                </div>
+            </div>
+        </div>
+
+        <div class="staff-list" id="staffList">
+            <!-- Staff cards will be loaded dynamically via JavaScript -->
+        </div>
+
+        <!-- Empty state -->
+        <div class="staff-empty-state" id="staffEmptyState" style="display: none;">
+            <i class="bi bi-search"></i>
+            <p>Aucun utilisateur trouvé</p>
+        </div>
+    </div>
+
+    <!-- Enhanced Chart Area -->
+    <div class="chart-area" id="chartArea">
+        <!-- Enhanced Edit Banner with more controls -->
+        <div class="edit-banner" id="editBanner" style="display: none;">
+            <div class="banner-content">
+                <i class="bi bi-pencil-square"></i>
+                <span>Mode édition activé - Glissez les membres dans les niveaux appropriés</span>
+            </div>
+            <div class="banner-actions">
+                <button class="btn btn-sm btn-glass" onclick="undoLastAction()" id="undoBtn" disabled>
+                    <i class="bi bi-arrow-counterclockwise"></i> Annuler
+                </button>
+                <button class="btn btn-sm btn-glass" onclick="redoLastAction()" id="redoBtn" disabled>
+                    <i class="bi bi-arrow-clockwise"></i> Rétablir
+                </button>
+                <button class="btn btn-sm btn-info-glass" onclick="autoArrange()">
+                    <i class="bi bi-magic"></i> Organisation Auto
+                </button>
+                <button class="btn btn-sm btn-warning-glass" onclick="clearAllAssignments()">
+                    <i class="bi bi-trash"></i> Tout effacer
+                </button>
+            </div>
+        </div>
+
+        <div class="hierarchy-container" id="hierarchyContainer">
+            <!-- Dynamic levels will be inserted here -->
+        </div>
+
+        <!-- Add Level Button -->
+        <div class="add-level-inline" id="addLevelInline" style="display: none;">
+            <button class="btn btn-primary-glass" onclick="showQuickAddLevel()">
+                <i class="bi bi-plus-lg"></i> Ajouter un niveau
+            </button>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+            <i class="bi bi-diagram-3"></i>
+            <h3>Aucun niveau hiérarchique défini</h3>
+            <p>Cliquez sur "Gérer Niveaux" pour créer votre structure organisationnelle</p>
+        </div>
+    </div>
+</div>
+</div><!-- End wrapper -->
+
+<!-- Level Manager Modal -->
+<div class="level-manager-modal" id="levelManagerModal">
+    <div class="level-manager-content">
+        <div class="level-manager-header">
+            <div class="level-manager-title">
+                <i class="bi bi-layers"></i>
+                Gestion des Niveaux Hiérarchiques
+            </div>
+            <button class="btn btn-glass" onclick="closeLevelManager()">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <div class="level-manager-body">
+            <!-- Existing Levels -->
+            <div class="levels-list" id="levelsList">
+                <h4 style="color: var(--text-primary); margin-bottom: 1rem;">Niveaux Actuels</h4>
+                <div id="sortableLevels">
+                    <!-- Dynamic levels will be listed here -->
+                </div>
+            </div>
+
+            <!-- Add New Level Form -->
+            <div class="add-level-form">
+                <div class="form-title">
+                    <i class="bi bi-plus-circle"></i>
+                    Ajouter un Nouveau Niveau
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Nom du Niveau</label>
+                        <input type="text" class="form-input" id="levelName" placeholder="Ex: Direction Technique">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <input type="text" class="form-input" id="levelDescription" placeholder="Ex: CTO, Architectes, Lead Dev">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Icône</label>
+                        <div class="icon-picker">
+                            <div class="icon-picker-trigger form-input" onclick="toggleIconPicker()">
+                                <div class="icon-preview" id="selectedIcon">
+                                    <i class="bi bi-person"></i>
+                                </div>
+                                <span>Choisir une icône</span>
+                            </div>
+                            <div class="icon-picker-dropdown" id="iconPickerDropdown">
+                                <input type="text" class="icon-search" placeholder="Rechercher une icône..." onkeyup="filterIcons(this.value)">
+                                <div class="icon-grid" id="iconGrid">
+                                    <!-- Icons will be populated here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Couleur</label>
+                        <div class="color-picker-grid" id="colorPicker">
+                            <!-- Color options will be populated here -->
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-primary-glass w-100 mt-3" onclick="addNewLevel()">
+                    <i class="bi bi-plus-lg"></i> Ajouter le Niveau
+                </button>
+            </div>
+        </div>
+
+        <div class="level-manager-footer">
+            <span style="color: var(--text-secondary); font-size: 0.875rem;">
+                <i class="bi bi-info-circle"></i> Glissez-déposez pour réorganiser les niveaux
+            </span>
+            <div>
+                <button class="btn btn-glass" onclick="closeLevelManager()">Annuler</button>
+                <button class="btn btn-success-glass" onclick="saveLevelStructure()">
+                    <i class="bi bi-save"></i> Enregistrer la Structure
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Page specific scripts -->
+<script>
+// Available icons for selection
+const availableIcons = [
+    'bi-star-fill', 'bi-crown', 'bi-shield-fill', 'bi-person-fill',
+    'bi-people-fill', 'bi-briefcase-fill', 'bi-building', 'bi-house-door-fill',
+    'bi-person-badge-fill', 'bi-person-workspace', 'bi-diagram-3-fill', 'bi-layers-fill',
+    'bi-award-fill', 'bi-trophy-fill', 'bi-gem', 'bi-rocket-takeoff-fill',
+    'bi-lightning-fill', 'bi-cpu-fill', 'bi-code-square', 'bi-palette-fill',
+    'bi-megaphone-fill', 'bi-cash-stack', 'bi-graph-up-arrow', 'bi-gear-fill',
+    'bi-heart-fill', 'bi-flag-fill', 'bi-bookmark-star-fill', 'bi-patch-check-fill'
+];
+
+// Available gradient colors
+const availableColors = [
+    { name: 'Gold', gradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)' },
+    { name: 'Blue', gradient: 'linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%)' },
+    { name: 'Green', gradient: 'linear-gradient(135deg, #1cc88a 0%, #13b872 100%)' },
+    { name: 'Purple', gradient: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)' },
+    { name: 'Red', gradient: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' },
+    { name: 'Pink', gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)' },
+    { name: 'Indigo', gradient: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)' },
+    { name: 'Teal', gradient: 'linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)' },
+    { name: 'Orange', gradient: 'linear-gradient(135deg, #fb923c 0%, #f97316 100%)' },
+    { name: 'Cyan', gradient: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)' },
+    { name: 'Rose', gradient: 'linear-gradient(135deg, #fb7185 0%, #f43f5e 100%)' },
+    { name: 'Emerald', gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }
+];
+
+// Default hierarchy levels
+let hierarchyLevels = [
+    {
+        id: 'ceo',
+        name: 'Direction Générale',
+        description: 'CEO / Président / Directeur Général',
+        icon: 'bi-star-fill',
+        color: availableColors[0].gradient,
+        users: []
+    },
+    {
+        id: 'directors',
+        name: 'Direction',
+        description: 'Directeurs / Responsables de pôles',
+        icon: 'bi-briefcase-fill',
+        color: availableColors[1].gradient,
+        users: []
+    },
+    {
+        id: 'managers',
+        name: 'Management',
+        description: 'Managers / Chefs d\'équipe',
+        icon: 'bi-person-badge-fill',
+        color: availableColors[2].gradient,
+        users: []
+    },
+    {
+        id: 'employees',
+        name: 'Équipe',
+        description: 'Employés / Consultants',
+        icon: 'bi-person-fill',
+        color: availableColors[3].gradient,
+        users: []
+    }
+];
+
+let editMode = false;
+let selectedIcon = 'bi-person-fill';
+let selectedColor = availableColors[0].gradient;
+
+// Enhanced state management
+let actionHistory = [];
+let redoHistory = [];
+let autoSaveInterval = null;
+let isDirty = false;
+let currentFilter = 'all';
+let searchQuery = '';
+
+// Global users array
+window.orgUsers = [];
+window.orgUsersMap = new Map();
+
+// Load users from API like users module does
+async function loadOrgUsers() {
+    try {
+        console.log('Loading users from API...');
+        const params = new URLSearchParams({
+            limit: 1000,
+            status: 'active'
+        });
+
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/list?' + params, {
+            method: 'GET',
+            headers: {'Accept': 'application/json'},
+            credentials: 'same-origin'
+        });
+
+        const data = await response.json();
+
+        if (data.success && data.users) {
+            window.orgUsers = data.users;
+
+            // Create a map for quick lookup
+            window.orgUsersMap.clear();
+            data.users.forEach(user => {
+                window.orgUsersMap.set(user.id.toString(), user);
+            });
+
+            console.log('Loaded', window.orgUsers.length, 'users');
+
+            // Update total users count immediately
+            const totalCountEl = document.getElementById('totalUsersCount');
+            if (totalCountEl) {
+                totalCountEl.textContent = window.orgUsers.length;
+            }
+
+            // Update badge in panel header
+            const totalBadge = document.getElementById('totalMembersBadge');
+            if (totalBadge) {
+                totalBadge.textContent = `${window.orgUsers.length} membres`;
+            }
+
+            // Update staff panel if in edit mode
+            if (editMode) {
+                renderStaffCards();
+            }
+
+            return true;
+        }
+
+        console.error('Failed to load users:', data.error);
+        return false;
+    } catch (error) {
+        console.error('Error loading users:', error);
+        showNotification('Erreur lors du chargement des utilisateurs', 'error');
+        return false;
+    }
+}
+
+// Enhanced initialization
+document.addEventListener('DOMContentLoaded', function() {
+    <?php
+require_once __DIR__ . '/../helpers.php'; if ($isAdmin): ?>
+    // Load users first, then hierarchy
+    loadOrgUsers().then(async () => {
+        await loadHierarchyLevels();
+        initializeIconPicker();
+        initializeColorPicker();
+        renderHierarchyLevels();
+        setupEventListeners();
+        updateStatistics();
+    });
+    <?php
+require_once __DIR__ . '/../helpers.php'; else: ?>
+    loadOrgUsers().then(() => {
+        loadReadOnlyView();
+    });
+    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+});
+
+// Load read-only view for non-admin users
+async function loadReadOnlyView() {
+    // Load hierarchy levels from database
+    await loadHierarchyLevels();
+
+    // Render in read-only mode
+    renderHierarchyLevels();
+
+    // Hide admin controls
+    document.querySelectorAll('.level-controls').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('.level-control-btn').forEach(el => el.style.display = 'none');
+
+    // Disable drag and drop
+    document.querySelectorAll('[draggable="true"]').forEach(el => {
+        el.draggable = false;
+        el.style.cursor = 'default';
+    });
+
+    // Update any statistics if available
+    updateStatistics();
+}
+
+// Setup all event listeners
+function setupEventListeners() {
+    // Auto-save every 30 seconds in edit mode
+    setInterval(() => {
+        if (editMode && isDirty) {
+            autoSave();
+        }
+    }, 30000);
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+            if (e.key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                undoLastAction();
+            } else if ((e.key === 'z' && e.shiftKey) || e.key === 'y') {
+                e.preventDefault();
+                redoLastAction();
+            } else if (e.key === 's') {
+                e.preventDefault();
+                saveOrgChart();
+            }
+        }
+    });
+}
+
+// Enhanced load hierarchy levels from database
+async function loadHierarchyLevels() {
+    try {
+        // Load from database
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/structure');
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.data) {
+                hierarchyLevels = data.data.levels || [];
+
+                // Normalize level data to ensure all properties are defined
+                hierarchyLevels = hierarchyLevels.map(level => ({
+                    id: level.id || 'level_' + Date.now(),
+                    name: level.name || 'Niveau',
+                    description: level.description || '',
+                    icon: level.icon || 'bi-person-fill',
+                    color: level.color || 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                    users: []
+                }));
+
+                // Load users assignments
+                if (data.data.assignments) {
+                    hierarchyLevels.forEach(level => {
+                        level.users = data.data.assignments[level.id] || [];
+                    });
+                }
+            }
+        }
+
+        // Fallback to localStorage if no data from server
+        if (hierarchyLevels.length === 0) {
+            const saved = localStorage.getItem('orgHierarchyLevels');
+            if (saved) {
+                try {
+                    hierarchyLevels = JSON.parse(saved);
+                } catch (e) {
+                    console.error('Error loading saved levels:', e);
+                }
+            }
+        }
+    } catch (error) {
+        console.error('Error loading hierarchy:', error);
+        showNotification('Erreur lors du chargement de l\'organigramme', 'error');
+    }
+}
+
+// Enhanced save hierarchy levels to database
+async function saveHierarchyLevels() {
+    // Save to localStorage first (backup)
+    localStorage.setItem('orgHierarchyLevels', JSON.stringify(hierarchyLevels));
+
+    try {
+        // Build structure for API
+        const structure = {
+            levels: hierarchyLevels,
+            assignments: {}
+        };
+
+        hierarchyLevels.forEach(level => {
+            structure.assignments[level.id] = level.users || [];
+        });
+
+        // Save to database
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/save', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(structure)
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            return true;
+        } else {
+            throw new Error(data.error || 'Erreur de sauvegarde');
+        }
+    } catch (error) {
+        console.error('Error saving hierarchy:', error);
+        showNotification('Erreur lors de la sauvegarde', 'error');
+        return false;
+    }
+}
+
+// Open Level Manager
+function openLevelManager() {
+    const modal = document.getElementById('levelManagerModal');
+    modal.classList.add('show');
+    renderLevelsList();
+    initializeSortable();
+}
+
+// Close Level Manager
+function closeLevelManager() {
+    const modal = document.getElementById('levelManagerModal');
+    modal.classList.remove('show');
+}
+
+// Render levels list in manager
+function renderLevelsList() {
+    const container = document.getElementById('sortableLevels');
+    container.innerHTML = '';
+
+    hierarchyLevels.forEach((level, index) => {
+        const levelItem = document.createElement('div');
+        levelItem.className = 'level-item';
+        levelItem.dataset.id = level.id;
+        levelItem.innerHTML = `
+            <i class="bi bi-grip-vertical drag-handle"></i>
+            <div class="level-icon-display" style="background: ${level.color}">
+                <i class="${level.icon}"></i>
+            </div>
+            <div class="level-info">
+                <div class="level-name">${level.name}</div>
+                <div class="level-description">${level.description}</div>
+            </div>
+            <div class="level-actions">
+                <button class="level-action-btn edit" onclick="editLevel(${index})">
+                    <i class="bi bi-pencil"></i>
+                </button>
+                <button class="level-action-btn delete" onclick="deleteLevel(${index})">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+        `;
+        container.appendChild(levelItem);
+    });
+}
+
+// Initialize icon picker
+function initializeIconPicker() {
+    const grid = document.getElementById('iconGrid');
+    grid.innerHTML = '';
+
+    availableIcons.forEach(icon => {
+        const iconOption = document.createElement('div');
+        iconOption.className = 'icon-option';
+        iconOption.onclick = () => selectIcon(icon);
+        iconOption.innerHTML = `<i class="${icon}"></i>`;
+        grid.appendChild(iconOption);
+    });
+}
+
+// Initialize color picker
+function initializeColorPicker() {
+    const picker = document.getElementById('colorPicker');
+    picker.innerHTML = '';
+
+    availableColors.forEach((color, index) => {
+        const colorOption = document.createElement('div');
+        colorOption.className = 'color-option';
+        colorOption.style.background = color.gradient;
+        colorOption.onclick = () => selectColor(color.gradient, colorOption);
+        if (index === 0) colorOption.classList.add('selected');
+        picker.appendChild(colorOption);
+    });
+}
+
+// Toggle icon picker
+function toggleIconPicker() {
+    const dropdown = document.getElementById('iconPickerDropdown');
+    dropdown.classList.toggle('show');
+}
+
+// Select icon
+function selectIcon(icon) {
+    selectedIcon = icon;
+    document.getElementById('selectedIcon').innerHTML = `<i class="${icon}"></i>`;
+    document.getElementById('iconPickerDropdown').classList.remove('show');
+
+    // Update selected state
+    document.querySelectorAll('.icon-option').forEach(opt => {
+        opt.classList.remove('selected');
+        if (opt.querySelector('i').className === icon) {
+            opt.classList.add('selected');
+        }
+    });
+}
+
+// Select color
+function selectColor(gradient, element) {
+    selectedColor = gradient;
+    document.querySelectorAll('.color-option').forEach(opt => opt.classList.remove('selected'));
+    element.classList.add('selected');
+
+    // Update preview
+    document.getElementById('selectedIcon').style.background = gradient;
+}
+
+// Filter icons
+function filterIcons(search) {
+    const icons = document.querySelectorAll('.icon-option');
+    icons.forEach(icon => {
+        const iconClass = icon.querySelector('i').className;
+        if (iconClass.toLowerCase().includes(search.toLowerCase())) {
+            icon.style.display = '';
+        } else {
+            icon.style.display = 'none';
+        }
+    });
+}
+
+// Enhanced add new level with position control
+function addNewLevel(position = null) {
+    const name = document.getElementById('levelName').value.trim();
+    const description = document.getElementById('levelDescription').value.trim();
+
+    if (!name) {
+        showNotification('Veuillez entrer un nom pour le niveau', 'warning');
+        return;
+    }
+
+    const newLevel = {
+        id: 'level_' + Date.now(),
+        name: name,
+        description: description || '',
+        icon: selectedIcon,
+        color: selectedColor,
+        users: []
+    };
+
+    // Save action to history
+    saveToHistory({
+        type: 'add_level',
+        level: newLevel,
+        position: position
+    });
+
+    if (position !== null && position >= 0 && position <= hierarchyLevels.length) {
+        hierarchyLevels.splice(position, 0, newLevel);
+    } else {
+        hierarchyLevels.push(newLevel);
+    }
+
+    renderLevelsList();
+    renderHierarchyLevels();
+    isDirty = true;
+
+    // Reset form
+    document.getElementById('levelName').value = '';
+    document.getElementById('levelDescription').value = '';
+
+    showNotification('Niveau ajouté avec succès', 'success');
+}
+
+// Quick add level inline
+function showQuickAddLevel() {
+    const name = prompt('Nom du nouveau niveau:');
+    if (name) {
+        const newLevel = {
+            id: 'level_' + Date.now(),
+            name: name,
+            description: '',
+            icon: 'bi-person-fill',
+            color: availableColors[Math.floor(Math.random() * availableColors.length)].gradient,
+            users: []
+        };
+
+        hierarchyLevels.push(newLevel);
+        renderHierarchyLevels();
+        saveHierarchyLevels();
+        showNotification('Niveau ajouté', 'success');
+        isDirty = true;
+    }
+}
+
+// Edit level
+function editLevel(index) {
+    const level = hierarchyLevels[index];
+    document.getElementById('levelName').value = level.name;
+    document.getElementById('levelDescription').value = level.description;
+    selectIcon(level.icon);
+
+    // Find and select color
+    const colorIndex = availableColors.findIndex(c => c.gradient === level.color);
+    if (colorIndex !== -1) {
+        const colorOptions = document.querySelectorAll('.color-option');
+        selectColor(level.color, colorOptions[colorIndex]);
+    }
+
+    // Remove the level being edited
+    hierarchyLevels.splice(index, 1);
+    renderLevelsList();
+}
+
+// Enhanced delete level with better UX
+function deleteLevel(index) {
+    if (hierarchyLevels.length <= 1) {
+        showNotification('Vous devez garder au moins un niveau', 'warning');
+        return;
+    }
+
+    const level = hierarchyLevels[index];
+    const hasUsers = level.users && level.users.length > 0;
+
+    let confirmMsg = `Êtes-vous sûr de vouloir supprimer le niveau "${level.name}" ?`;
+    if (hasUsers) {
+        confirmMsg += `\n\nCe niveau contient ${level.users.length} utilisateur(s) qui seront déplacés vers le niveau adjacent.`;
+    }
+
+    if (confirm(confirmMsg)) {
+        // Save action to history
+        saveToHistory({
+            type: 'delete_level',
+            level: {...level},
+            index: index
+        });
+
+        // Move users from deleted level to the level below
+        if (hasUsers) {
+            const nextLevel = hierarchyLevels[index + 1] || hierarchyLevels[index - 1];
+            if (nextLevel) {
+                nextLevel.users = [...nextLevel.users, ...level.users];
+            }
+        }
+
+        hierarchyLevels.splice(index, 1);
+        renderLevelsList();
+        renderHierarchyLevels();
+        updateStatistics();
+        isDirty = true;
+        showNotification(`Niveau "${level.name}" supprimé`, 'info');
+    }
+}
+
+// Delete level from hierarchy view
+function deleteLevelFromHierarchy(levelId) {
+    const index = hierarchyLevels.findIndex(l => l.id === levelId);
+    if (index !== -1) {
+        deleteLevel(index);
+    }
+}
+
+// Initialize Sortable for drag & drop reordering
+function initializeSortable() {
+    if (typeof Sortable !== 'undefined') {
+        new Sortable(document.getElementById('sortableLevels'), {
+            animation: 150,
+            handle: '.drag-handle',
+            ghostClass: 'sortable-ghost',
+            onEnd: function(evt) {
+                const item = hierarchyLevels[evt.oldIndex];
+                hierarchyLevels.splice(evt.oldIndex, 1);
+                hierarchyLevels.splice(evt.newIndex, 0, item);
+            }
+        });
+    }
+}
+
+// Enhanced save level structure with API
+async function saveLevelStructure() {
+    const modal = document.getElementById('levelManagerModal');
+
+    // Show loading state
+    const saveBtn = modal.querySelector('.btn-success-glass');
+    const originalText = saveBtn.innerHTML;
+    saveBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Sauvegarde...';
+    saveBtn.disabled = true;
+
+    try {
+        // Save levels to database
+        for (const level of hierarchyLevels) {
+            if (level.isNew) {
+                // Create new level
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/levels', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: level.name,
+                        description: level.description,
+                        icon: level.icon,
+                        color: level.color,
+                        level_order: hierarchyLevels.indexOf(level)
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success && data.data) {
+                        level.id = 'level_' + data.data.id;
+                        delete level.isNew;
+                    }
+                }
+            } else if (level.isModified) {
+                // Update existing level
+                const levelId = level.id.replace('level_', '');
+                await fetch(window.AppConfig.apiUrl(`organigramme/levels/${levelId}`), {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: level.name,
+                        description: level.description,
+                        icon: level.icon,
+                        color: level.color,
+                        level_order: hierarchyLevels.indexOf(level)
+                    })
+                });
+                delete level.isModified;
+            }
+        }
+
+        await saveHierarchyLevels();
+        renderHierarchyLevels();
+        closeLevelManager();
+        isDirty = false;
+        showNotification('Structure des niveaux sauvegardée', 'success');
+    } catch (error) {
+        console.error('Error saving level structure:', error);
+        showNotification('Erreur lors de la sauvegarde', 'error');
+    } finally {
+        saveBtn.innerHTML = originalText;
+        saveBtn.disabled = false;
+    }
+}
+
+// Enhanced render hierarchy levels with better controls
+function renderHierarchyLevels() {
+    const container = document.getElementById('hierarchyContainer');
+    const addLevelInline = document.getElementById('addLevelInline');
+
+    if (hierarchyLevels.length === 0) {
+        document.getElementById('emptyState').style.display = 'block';
+        container.style.display = 'none';
+        if (addLevelInline) addLevelInline.style.display = editMode ? 'block' : 'none';
+        return;
+    }
+
+    document.getElementById('emptyState').style.display = 'none';
+    container.style.display = 'flex';
+    container.innerHTML = '';
+
+    hierarchyLevels.forEach((level, index) => {
+        const userCount = (level.users || []).length;
+        const levelDiv = document.createElement('div');
+        levelDiv.className = 'hierarchy-level';
+        levelDiv.style.animationDelay = `${index * 0.1}s`;
+        levelDiv.innerHTML = `
+            <div class="level-header">
+                <span class="level-badge" style="background: ${level.color}">
+                    <i class="${level.icon}"></i> ${level.name}
+                </span>
+                ${level.description ? `<span class="level-description">${level.description}</span>` : ''}
+                ${editMode ? `
+                <div class="level-controls">
+                    <button class="level-control-btn" onclick="addNewLevelAt(${index})" title="Ajouter un niveau au-dessus">
+                        <i class="bi bi-plus-circle"></i>
+                    </button>
+                    <button class="level-control-btn" onclick="editLevelInline(${index})" title="Modifier">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="level-control-btn" onclick="moveLevel(${index}, -1)" ${index === 0 ? 'disabled' : ''} title="Monter">
+                        <i class="bi bi-arrow-up"></i>
+                    </button>
+                    <button class="level-control-btn" onclick="moveLevel(${index}, 1)" ${index === hierarchyLevels.length - 1 ? 'disabled' : ''} title="Descendre">
+                        <i class="bi bi-arrow-down"></i>
+                    </button>
+                    <button class="level-control-btn delete" onclick="deleteLevelFromHierarchy('${level.id}')" title="Supprimer">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+                ` : ''}
+            </div>
+            <div class="drop-zone ${userCount > 0 ? 'has-items' : ''}" data-zone="${level.id}">
+                ${userCount > 0 ? `<div class="drop-zone-counter">${userCount} membre${userCount > 1 ? 's' : ''}</div>` : ''}
+                <div class="drop-zone-hint" ${userCount > 0 ? 'style="display:none"' : ''}>
+                    <i class="${level.icon}" style="font-size: 3rem; opacity: 0.5;"></i>
+                    <p>Glissez les membres ici</p>
+                </div>
+                <!-- Existing users will be rendered here -->
+            </div>
+        `;
+        container.appendChild(levelDiv);
+
+        // Render existing users in this level
+        if (level.users && level.users.length > 0) {
+            const dropZone = levelDiv.querySelector('.drop-zone');
+            level.users.forEach(userId => {
+                const userData = window.orgUsersMap.get(userId.toString());
+                if (userData) {
+                    const node = createOrgNode(userData);
+                    if (node) dropZone.appendChild(node);
+                }
+            });
+        }
+    });
+
+    if (addLevelInline) addLevelInline.style.display = editMode ? 'block' : 'none';
+
+    if (editMode) {
+        initDragAndDrop();
+    }
+
+    updateStatistics();
+}
+
+// Add new level at specific position
+function addNewLevelAt(position) {
+    const name = prompt('Nom du nouveau niveau:');
+    if (name) {
+        const newLevel = {
+            id: 'level_' + Date.now(),
+            name: name,
+            description: '',
+            icon: 'bi-person-fill',
+            color: availableColors[Math.floor(Math.random() * availableColors.length)].gradient,
+            users: []
+        };
+
+        hierarchyLevels.splice(position, 0, newLevel);
+        renderHierarchyLevels();
+        saveHierarchyLevels();
+        showNotification('Niveau ajouté', 'success');
+        isDirty = true;
+    }
+}
+
+// Edit level inline
+function editLevelInline(index) {
+    const level = hierarchyLevels[index];
+    const newName = prompt('Nouveau nom du niveau:', level.name);
+    if (newName && newName !== level.name) {
+        saveToHistory({
+            type: 'edit_level',
+            oldLevel: {...level},
+            index: index
+        });
+
+        level.name = newName;
+        renderHierarchyLevels();
+        saveHierarchyLevels();
+        showNotification('Niveau modifié', 'success');
+        isDirty = true;
+    }
+}
+
+// Move level up or down
+function moveLevel(index, direction) {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= hierarchyLevels.length) return;
+
+    const temp = hierarchyLevels[index];
+    hierarchyLevels[index] = hierarchyLevels[newIndex];
+    hierarchyLevels[newIndex] = temp;
+
+    renderHierarchyLevels();
+    saveHierarchyLevels();
+}
+
+// Enhanced Toggle Edit Mode with better state management
+function toggleEditMode() {
+    editMode = !editMode;
+    const staffPanel = document.getElementById('staffPanel');
+    const editBanner = document.getElementById('editBanner');
+    const editBtn = document.getElementById('editModeBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const addLevelInline = document.getElementById('addLevelInline');
+
+    if (editMode) {
+        // Entering edit mode
+        staffPanel.classList.remove('hidden');
+        if (editBanner) editBanner.style.display = 'flex';
+        editBtn.innerHTML = '<i class="bi bi-x-circle"></i> Quitter l\'édition';
+        editBtn.classList.remove('btn-primary-glass');
+        editBtn.classList.add('btn-warning-glass');
+        saveBtn.style.display = '';
+        if (addLevelInline) addLevelInline.style.display = 'block';
+
+        // Render staff cards when entering edit mode
+        console.log('Entering edit mode, rendering staff cards');
+        renderStaffCards();
+
+        // Start auto-save
+        autoSaveInterval = setInterval(() => {
+            if (isDirty) {
+                autoSave();
+            }
+        }, 30000);
+
+        // Initialize drag and drop
+        setTimeout(() => initDragAndDrop(), 100);
+
+        showNotification('Mode édition activé - Sauvegarde automatique toutes les 30 secondes', 'info');
+    } else {
+        // Exiting edit mode
+        if (isDirty) {
+            if (!confirm('Des modifications non sauvegardées seront perdues. Continuer ?')) {
+                editMode = true;
+                return;
+            }
+        }
+
+        staffPanel.classList.add('hidden');
+        if (editBanner) editBanner.style.display = 'none';
+        editBtn.innerHTML = '<i class="bi bi-pencil-square"></i> Mode Édition';
+        editBtn.classList.add('btn-primary-glass');
+        editBtn.classList.remove('btn-warning-glass');
+        saveBtn.style.display = 'none';
+        if (addLevelInline) addLevelInline.style.display = 'none';
+
+        // Stop auto-save
+        if (autoSaveInterval) {
+            clearInterval(autoSaveInterval);
+            autoSaveInterval = null;
+        }
+
+        isDirty = false;
+    }
+
+    renderHierarchyLevels();
+    updateStatistics();
+}
+
+// Render staff cards dynamically from loaded users
+function renderStaffCards() {
+    const staffList = document.getElementById('staffList');
+    if (!staffList || !window.orgUsers) {
+        console.log('Cannot render staff cards:', {staffList: !!staffList, users: window.orgUsers?.length});
+        return;
+    }
+
+    staffList.innerHTML = '';
+
+    console.log('Rendering', window.orgUsers.length, 'staff cards');
+
+    window.orgUsers.forEach(user => {
+        const initials = ((user.first_name?.[0] || '') + (user.last_name?.[0] || '')).toUpperCase();
+        const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
+        const roleDisplay = user.role === 'admin' ? 'Administrateur' :
+                          (user.role === 'consultant' ? 'Consultant' :
+                          (user.role === 'staff' ? 'Staff' :
+                          (user.role === 'alternant' ? 'Alternant' :
+                          (user.role || 'Non défini'))));
+
+        const card = document.createElement('div');
+        card.className = 'staff-card';
+        card.draggable = true;
+        card.dataset.userId = user.id;
+        card.dataset.user = JSON.stringify(user);
+        card.dataset.role = user.role || '';
+        card.dataset.name = fullName;
+        card.dataset.department = user.department || '';
+        card.dataset.assigned = 'false';
+
+        card.innerHTML = `
+            <div class="staff-card-content">
+                <div class="staff-avatar">
+                    ${user.avatar ?
+                        `<img src="${window.AppConfig.uploadUrl('avatars/' + user.avatar)}" alt="${fullName}">` :
+                        initials
+                    }
+                </div>
+                <div class="staff-info">
+                    <div class="staff-name">${fullName}</div>
+                    <div class="staff-position">${user.position || roleDisplay}</div>
+                    ${user.department ? `
+                        <div class="staff-department">
+                            <i class="bi bi-building"></i> ${user.department}
+                        </div>
+                    ` : ''}
+                </div>
+                <div class="assigned-indicator" style="display: none;">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+            </div>
+        `;
+
+        // Add drag event listeners
+        card.addEventListener('dragstart', handleDragStart);
+        card.addEventListener('dragend', handleDragEnd);
+
+        staffList.appendChild(card);
+    });
+
+    // Update counts in panel header badge
+    const totalBadge = document.getElementById('totalMembersBadge');
+    if (totalBadge) {
+        totalBadge.textContent = `${window.orgUsers.length} membres`;
+    }
+
+    applyFilters();
+}
+
+// Initialize drag and drop (simplified version)
+function initDragAndDrop() {
+    // Staff cards are now initialized when created in renderStaffCards
+    // Just initialize drop zones here
+
+    // Drop zones
+    document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.addEventListener('dragover', handleDragOver);
+        zone.addEventListener('drop', handleDrop);
+        zone.addEventListener('dragleave', handleDragLeave);
+        zone.addEventListener('dragenter', handleDragEnter);
+    });
+}
+
+let draggedElement = null;
+
+function handleDragStart(e) {
+    draggedElement = e.target;
+    e.target.style.opacity = '0.5';
+}
+
+function handleDragEnd(e) {
+    e.target.style.opacity = '';
+}
+
+function handleDragOver(e) {
+    if (e.preventDefault) {
+        e.preventDefault();
+    }
+    return false;
+}
+
+function handleDragEnter(e) {
+    const zone = e.target.closest('.drop-zone');
+    if (zone) zone.classList.add('drag-over');
+}
+
+function handleDragLeave(e) {
+    const zone = e.target.closest('.drop-zone');
+    if (zone && !zone.contains(e.relatedTarget)) {
+        zone.classList.remove('drag-over');
+    }
+}
+
+function handleDrop(e) {
+    if (e.stopPropagation) e.stopPropagation();
+    e.preventDefault();
+
+    const zone = e.target.closest('.drop-zone');
+    if (!zone || !draggedElement) return;
+
+    zone.classList.remove('drag-over');
+
+    const zoneId = zone.dataset.zone;
+    const userId = draggedElement.dataset.userId;
+
+    // Check if it's a staff card or an existing node
+    const isStaffCard = draggedElement.classList.contains('staff-card');
+    const isOrgNode = draggedElement.classList.contains('org-node');
+
+    if (isStaffCard) {
+        // Check if already assigned
+        const alreadyAssigned = hierarchyLevels.some(level =>
+            (level.users || []).includes(userId)
+        );
+
+        if (alreadyAssigned) {
+            showNotification('Cet utilisateur est déjà assigné à un niveau', 'warning');
+            return false;
+        }
+
+        // Add user to level
+        const level = hierarchyLevels.find(l => l.id === zoneId);
+        if (level) {
+            if (!level.users) level.users = [];
+
+            // Save to history
+            saveToHistory({
+                type: 'move_user',
+                userId: userId,
+                fromLevel: null,
+                toLevel: zoneId
+            });
+
+            level.users.push(userId);
+
+            // Create and add node
+            const userData = JSON.parse(draggedElement.dataset.user);
+            const node = createOrgNode(userData);
+            zone.appendChild(node);
+
+            // Update UI
+            draggedElement.dataset.assigned = 'true';
+            const indicator = draggedElement.querySelector('.assigned-indicator');
+            if (indicator) indicator.style.display = 'block';
+            draggedElement.style.opacity = '0.6';
+        }
+    } else if (isOrgNode) {
+        // Moving between levels
+        const fromZone = draggedElement.parentElement;
+        const fromZoneId = fromZone.dataset.zone;
+
+        if (fromZoneId === zoneId) return; // Same zone
+
+        // Update level data
+        const fromLevel = hierarchyLevels.find(l => l.id === fromZoneId);
+        const toLevel = hierarchyLevels.find(l => l.id === zoneId);
+
+        if (fromLevel && toLevel) {
+            // Remove from old level
+            const userIndex = fromLevel.users.indexOf(userId);
+            if (userIndex !== -1) {
+                fromLevel.users.splice(userIndex, 1);
+            }
+
+            // Add to new level
+            if (!toLevel.users) toLevel.users = [];
+            toLevel.users.push(userId);
+
+            // Save to history
+            saveToHistory({
+                type: 'move_user',
+                userId: userId,
+                fromLevel: fromZoneId,
+                toLevel: zoneId
+            });
+
+            // Move the node
+            zone.appendChild(draggedElement);
+        }
+    }
+
+    // Update UI
+    const hint = zone.querySelector('.drop-zone-hint');
+    if (hint && zone.querySelectorAll('.org-node').length > 0) {
+        hint.style.display = 'none';
+    }
+
+    // Update counter
+    updateDropZoneCounter(zone);
+    if (isOrgNode) {
+        const fromZone = draggedElement.parentElement;
+        updateDropZoneCounter(fromZone);
+    }
+
+    updateStatistics();
+    isDirty = true;
+
+    return false;
+}
+
+function updateDropZoneCounter(zone) {
+    const count = zone.querySelectorAll('.org-node').length;
+    let counter = zone.querySelector('.drop-zone-counter');
+
+    if (count > 0) {
+        zone.classList.add('has-items');
+        if (!counter) {
+            counter = document.createElement('div');
+            counter.className = 'drop-zone-counter';
+            zone.appendChild(counter);
+        }
+        counter.textContent = `${count} membre${count > 1 ? 's' : ''}`;
+
+        const hint = zone.querySelector('.drop-zone-hint');
+        if (hint) hint.style.display = 'none';
+    } else {
+        zone.classList.remove('has-items');
+        if (counter) counter.remove();
+
+        const hint = zone.querySelector('.drop-zone-hint');
+        if (hint) hint.style.display = '';
+    }
+}
+
+// Create organization node with avatar
+function createOrgNode(user) {
+    const initials = ((user.first_name ? user.first_name[0] : '') + (user.last_name ? user.last_name[0] : '')).toUpperCase() || 'NA';
+    const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Sans nom';
+    const roleDisplay = user.role === 'admin' ? 'Administrateur' :
+                       user.role === 'accountant' ? 'Comptable' : 'Employé';
+
+    const node = document.createElement('div');
+    node.className = 'org-node';
+    node.dataset.userId = user.id;
+    node.draggable = true;
+
+    // Add remove button for edit mode
+    const removeBtn = editMode ? `
+        <button class="node-remove-btn" onclick="removeFromZone(this, ${user.id})">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    ` : '';
+
+    node.innerHTML = `
+        ${removeBtn}
+        <div class="node-avatar">
+            ${user.avatar ?
+                `<img src="${window.AppConfig.uploadUrl('avatars/' + user.avatar)}" alt="${fullName}">` :
+                initials
+            }
+        </div>
+        <div class="node-name">${fullName}</div>
+        <div class="node-role">${user.position || roleDisplay}</div>
+        ${user.department ? `<div class="node-department">${user.department}</div>` : ''}
+    `;
+
+    // Make node draggable in edit mode
+    if (editMode) {
+        node.addEventListener('dragstart', handleDragStart);
+        node.addEventListener('dragend', handleDragEnd);
+    }
+
+    return node;
+}
+
+// Enhanced remove node from zone
+function removeFromZone(btn, userId) {
+    const node = btn.closest('.org-node');
+    const zone = node.parentElement;
+    const zoneId = zone.dataset.zone;
+
+    // Update level data
+    const level = hierarchyLevels.find(l => l.id === zoneId);
+    if (level && level.users) {
+        const index = level.users.indexOf(userId.toString());
+        if (index !== -1) {
+            level.users.splice(index, 1);
+        }
+    }
+
+    // Update staff card
+    const staffCard = document.querySelector(`.staff-card[data-user-id="${userId}"]`);
+    if (staffCard) {
+        staffCard.dataset.assigned = 'false';
+        staffCard.style.opacity = '1';
+        const indicator = staffCard.querySelector('.assigned-indicator');
+        if (indicator) indicator.style.display = 'none';
+    }
+
+    // Save to history
+    saveToHistory({
+        type: 'move_user',
+        userId: userId.toString(),
+        fromLevel: zoneId,
+        toLevel: null
+    });
+
+    node.remove();
+    updateDropZoneCounter(zone);
+    updateStatistics();
+    isDirty = true;
+}
+
+// Enhanced save organization chart with API
+async function saveOrgChart() {
+    // Collect all assignments from DOM
+    hierarchyLevels.forEach(level => {
+        const zone = document.querySelector(`[data-zone="${level.id}"]`);
+        if (zone) {
+            const users = [];
+            zone.querySelectorAll('.org-node').forEach(node => {
+                users.push(node.dataset.userId);
+            });
+            level.users = users;
+        }
+    });
+
+    // Show loading state
+    const saveBtn = document.getElementById('saveBtn');
+    const originalText = saveBtn.innerHTML;
+    saveBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Sauvegarde...';
+    saveBtn.disabled = true;
+
+    try {
+        const success = await saveHierarchyLevels();
+
+        if (success) {
+            isDirty = false;
+            showNotification('Organigramme sauvegardé avec succès', 'success');
+
+            // Update statistics from server
+            await updateStatisticsFromServer();
+
+            toggleEditMode();
+        } else {
+            throw new Error('Erreur de sauvegarde');
+        }
+    } catch (error) {
+        showNotification('Erreur lors de la sauvegarde', 'error');
+    } finally {
+        saveBtn.innerHTML = originalText;
+        saveBtn.disabled = false;
+    }
+}
+
+// Update statistics from server
+async function updateStatisticsFromServer() {
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/stats');
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.data) {
+                const stats = data.data;
+                document.getElementById('assignedCount').textContent = stats.assigned || 0;
+                document.getElementById('unassignedCount').textContent = stats.unassigned || 0;
+            }
+        }
+    } catch (error) {
+        console.error('Error fetching statistics:', error);
+    }
+}
+
+// Use the notification system from template-glassmorphism
+// The showNotification function is already defined in the template
+// We'll just override it if needed for specific behavior
+if (typeof showNotification === 'undefined') {
+    function showNotification(message, type = 'info') {
+        // Create toast notification
+        const toast = document.createElement('div');
+        toast.className = `notification-toast ${type}`;
+
+        const icons = {
+            success: 'check-circle-fill',
+            error: 'exclamation-triangle-fill',
+            warning: 'exclamation-circle-fill',
+            info: 'info-circle-fill'
+        };
+
+        toast.innerHTML = `
+            <div class="d-flex align-items-center">
+                <i class="bi bi-${icons[type]} me-2"></i>
+                ${message}
+            </div>
+        `;
+        document.body.appendChild(toast);
+
+        setTimeout(() => {
+            toast.classList.add('show');
+        }, 100);
+
+        setTimeout(() => {
+            toast.classList.remove('show');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+}
+
+// History management
+function saveToHistory(action) {
+    actionHistory.push(action);
+    redoHistory = [];
+    updateHistoryButtons();
+}
+
+function undoLastAction() {
+    if (actionHistory.length === 0) return;
+
+    const action = actionHistory.pop();
+    redoHistory.push(action);
+
+    switch (action.type) {
+        case 'add_level':
+            const index = hierarchyLevels.findIndex(l => l.id === action.level.id);
+            if (index !== -1) {
+                hierarchyLevels.splice(index, 1);
+            }
+            break;
+        case 'delete_level':
+            hierarchyLevels.splice(action.index, 0, action.level);
+            break;
+        case 'move_user':
+            // Restore user to previous level
+            moveUserToLevel(action.userId, action.fromLevel, false);
+            break;
+        case 'edit_level':
+            hierarchyLevels[action.index] = action.oldLevel;
+            break;
+    }
+
+    renderHierarchyLevels();
+    updateHistoryButtons();
+    updateStatistics();
+}
+
+function redoLastAction() {
+    if (redoHistory.length === 0) return;
+
+    const action = redoHistory.pop();
+    actionHistory.push(action);
+
+    switch (action.type) {
+        case 'add_level':
+            if (action.position !== null) {
+                hierarchyLevels.splice(action.position, 0, action.level);
+            } else {
+                hierarchyLevels.push(action.level);
+            }
+            break;
+        case 'delete_level':
+            hierarchyLevels.splice(action.index, 1);
+            break;
+        case 'move_user':
+            moveUserToLevel(action.userId, action.toLevel, false);
+            break;
+    }
+
+    renderHierarchyLevels();
+    updateHistoryButtons();
+    updateStatistics();
+}
+
+function updateHistoryButtons() {
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+
+    if (undoBtn) undoBtn.disabled = actionHistory.length === 0;
+    if (redoBtn) redoBtn.disabled = redoHistory.length === 0;
+}
+
+// Statistics management
+function updateStatistics() {
+    let assigned = 0;
+    hierarchyLevels.forEach(level => {
+        assigned += (level.users || []).length;
+    });
+
+    const total = window.orgUsers ? window.orgUsers.length : 0;
+    const unassigned = total - assigned;
+
+    // Update statistics only if elements exist (admin panel)
+    const assignedEl = document.getElementById('assignedCount');
+    const unassignedEl = document.getElementById('unassignedCount');
+
+    if (assignedEl) assignedEl.textContent = assigned;
+    if (unassignedEl) unassignedEl.textContent = unassigned;
+
+    // Update staff cards assigned status
+    document.querySelectorAll('.staff-card').forEach(card => {
+        const userId = card.dataset.userId;
+        const isAssigned = hierarchyLevels.some(level =>
+            (level.users || []).includes(userId)
+        );
+
+        card.dataset.assigned = isAssigned;
+        const indicator = card.querySelector('.assigned-indicator');
+        if (indicator) {
+            indicator.style.display = isAssigned ? 'block' : 'none';
+        }
+
+        if (isAssigned) {
+            card.style.opacity = '0.6';
+        } else {
+            card.style.opacity = '1';
+        }
+    });
+}
+
+// Filter functions
+function filterStaffList() {
+    const searchInput = document.getElementById('searchStaff');
+    if (!searchInput) {
+        console.log('Search input not found');
+        return;
+    }
+    const query = searchInput.value.toLowerCase();
+    searchQuery = query;
+    console.log('Filtering staff with query:', query);
+    applyFilters();
+}
+
+function filterByRole(role) {
+    currentFilter = role;
+
+    // Update filter buttons
+    document.querySelectorAll('.filter-chip').forEach(chip => {
+        chip.classList.remove('active');
+    });
+    document.querySelector(`.filter-chip[data-role="${role}"]`).classList.add('active');
+
+    applyFilters();
+}
+
+function applyFilters() {
+    const staffCards = document.querySelectorAll('.staff-card');
+    let visibleCount = 0;
+
+    staffCards.forEach(card => {
+        const name = card.dataset.name.toLowerCase();
+        const department = card.dataset.department.toLowerCase();
+        const role = card.dataset.role;
+        const isAssigned = card.dataset.assigned === 'true';
+
+        let matchesSearch = searchQuery === '' ||
+            name.includes(searchQuery) ||
+            department.includes(searchQuery);
+
+        let matchesFilter = currentFilter === 'all' ||
+            (currentFilter === 'unassigned' && !isAssigned) ||
+            (currentFilter !== 'unassigned' && role === currentFilter);
+
+        if (matchesSearch && matchesFilter) {
+            card.style.display = '';
+            visibleCount++;
+        } else {
+            card.style.display = 'none';
+        }
+    });
+
+    // Show/hide empty state
+    const emptyState = document.getElementById('staffEmptyState');
+    if (emptyState) {
+        emptyState.style.display = visibleCount === 0 ? 'flex' : 'none';
+    }
+}
+
+// Auto-save function
+function autoSave() {
+    if (!isDirty) return;
+
+    saveHierarchyLevels();
+    isDirty = false;
+    showNotification('Sauvegarde automatique effectuée', 'success');
+}
+
+// Clear all assignments
+function clearAllAssignments() {
+    if (!confirm('Êtes-vous sûr de vouloir effacer toutes les assignations ?')) return;
+
+    hierarchyLevels.forEach(level => {
+        level.users = [];
+    });
+
+    renderHierarchyLevels();
+    updateStatistics();
+    isDirty = true;
+    showNotification('Toutes les assignations ont été effacées', 'info');
+}
+
+// Auto arrange users
+function autoArrange() {
+    // Simple auto-arrangement based on roles
+    if (!window.orgUsers || window.orgUsers.length === 0) {
+        showNotification('Aucun utilisateur disponible', 'warning');
+        return;
+    }
+
+    hierarchyLevels.forEach(level => {
+        level.users = [];
+    });
+
+    window.orgUsers.forEach(user => {
+        if (user.role === 'admin' && hierarchyLevels[0]) {
+            hierarchyLevels[0].users.push(user.id.toString());
+        } else if (user.role === 'consultant' && hierarchyLevels[1]) {
+            hierarchyLevels[1].users.push(user.id.toString());
+        } else if (hierarchyLevels[hierarchyLevels.length - 1]) {
+            hierarchyLevels[hierarchyLevels.length - 1].users.push(user.id.toString());
+        }
+    });
+
+    renderHierarchyLevels();
+    updateStatistics();
+    isDirty = true;
+    showNotification('Organisation automatique terminée', 'success');
+}
+
+// Export organization chart
+function exportOrgChart() {
+    window.print();
+}
+
+// Load SortableJS library dynamically
+if (typeof Sortable === 'undefined') {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js';
+    document.head.appendChild(script);
+}
+
+// Add org-node styles
+const nodeStyles = `
+.drop-zone-hint {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+}
+
+.org-node {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    padding: 1.5rem;
+    width: 200px;
+    max-width: 100%;
+    text-align: center;
+    position: relative;
+    display: inline-block;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.org-node:hover {
+    transform: translateY(-4px);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.node-remove-btn {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(239, 68, 68, 0.9);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 10;
+}
+
+.org-node:hover .node-remove-btn {
+    opacity: 1;
+}
+
+.node-remove-btn:hover {
+    background: #dc2626;
+    transform: scale(1.1);
+}
+
+.node-avatar {
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 1rem;
+    border-radius: 50%;
+    background: var(--primary-gradient);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    font-size: 1.75rem;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    border: 3px solid rgba(255, 255, 255, 0.1);
+}
+
+.node-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.node-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+.node-role {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.node-department {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+    padding: 0.25rem 0.75rem;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    display: inline-block;
+}
+
+.staff-card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+    cursor: grab;
+}
+
+.staff-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--primary-gradient);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    overflow: hidden;
+    position: relative;
+}
+
+.staff-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.staff-card-content {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.staff-info {
+    flex: 1;
+}
+
+.staff-name {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.staff-position {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+/* Staff list scrolling */
+.staff-list {
+    flex: 1 1 auto; /* Take all remaining space */
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 0.5rem;
+    min-height: 0; /* Important for flexbox scrolling */
+    margin-top: 0.5rem;
+}
+
+.staff-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.staff-list::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 3px;
+}
+
+.staff-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+`;
+
+const style = document.createElement('style');
+style.textContent = nodeStyles;
+document.head.appendChild(style);
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+// Get the buffered content
+$content = ob_get_clean();
+
+// IMPORTANT: Include sidebar
+$includeSidebar = true;
+
+// Include the layout template
+include __DIR__ . '/../Views/template-glassmorphism.phtml';
+?>

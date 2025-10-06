@@ -1,0 +1,368 @@
+<!-- Composant UI Notifications avec Tailwind CSS -->
+
+<!-- 1. Badge et Dropdown de notifications dans la navbar -->
+<div class="relative notification-container">
+    <!-- Bouton avec badge -->
+    <button id="notificationButton"
+            class="relative p-2 text-gray-600 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg transition-colors">
+        <!-- Icône de notification -->
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9">
+            </path>
+        </svg>
+
+        <!-- Badge de compteur -->
+        <span class="notification-badge absolute -top-1 -right-1 hidden items-center justify-center w-5 h-5 text-xs font-bold text-white bg-red-500 rounded-full">
+            0
+        </span>
+
+        <!-- Indicateur de connexion -->
+        <span class="connection-status absolute bottom-0 right-0 w-2 h-2 bg-gray-400 rounded-full border-2 border-white"></span>
+    </button>
+
+    <!-- Dropdown des notifications -->
+    <div id="notificationDropdown"
+         class="notifications-dropdown hidden absolute right-0 mt-2 w-96 bg-white rounded-lg shadow-xl border border-gray-200 z-50">
+
+        <!-- Header -->
+        <div class="px-4 py-3 border-b border-gray-200">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-semibold text-gray-900">Notifications</h3>
+                <button id="markAllRead"
+                        class="text-sm text-blue-600 hover:text-blue-800 font-medium">
+                    Tout marquer comme lu
+                </button>
+            </div>
+        </div>
+
+        <!-- Liste des notifications -->
+        <div class="notifications-list max-h-96 overflow-y-auto">
+            <!-- Les notifications seront ajoutées ici dynamiquement -->
+            <div class="p-8 text-center text-gray-500">
+                <svg class="w-12 h-12 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4">
+                    </path>
+                </svg>
+                <p>Aucune nouvelle notification</p>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-4 py-3 border-t border-gray-200">
+            <a href="/notifications"
+               class="block text-center text-sm text-blue-600 hover:text-blue-800 font-medium">
+                Voir toutes les notifications
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Toast de notification -->
+<div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2">
+    <!-- Les toasts seront ajoutés ici dynamiquement -->
+</div>
+
+<!-- 3. Template de toast -->
+<template id="toastTemplate">
+    <div class="toast max-w-sm w-full bg-white shadow-lg rounded-lg pointer-events-auto ring-1 ring-black ring-opacity-5 transform transition-all duration-300 ease-in-out translate-x-0 opacity-100">
+        <div class="p-4">
+            <div class="flex items-start">
+                <div class="flex-shrink-0">
+                    <span class="toast-icon text-2xl">🔔</span>
+                </div>
+                <div class="ml-3 w-0 flex-1">
+                    <p class="toast-title text-sm font-medium text-gray-900">Notification</p>
+                    <p class="toast-message mt-1 text-sm text-gray-600">Message</p>
+                </div>
+                <div class="ml-4 flex flex-shrink-0">
+                    <button class="toast-close bg-white rounded-md inline-flex text-gray-400 hover:text-gray-500 focus:outline-none">
+                        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<!-- 4. Template de notification dans le dropdown -->
+<template id="notificationItemTemplate">
+    <div class="notification-item p-3 hover:bg-gray-50 cursor-pointer border-b transition-colors">
+        <div class="flex items-start space-x-3">
+            <span class="notification-icon text-2xl">🔔</span>
+            <div class="flex-1">
+                <p class="notification-title font-medium text-gray-900">Titre</p>
+                <p class="notification-content text-sm text-gray-600 mt-1">Contenu</p>
+                <p class="notification-time text-xs text-gray-400 mt-2">Il y a 5 min</p>
+            </div>
+            <span class="notification-unread w-2 h-2 bg-blue-500 rounded-full"></span>
+        </div>
+    </div>
+</template>
+
+<!-- 5. Bannière pour les notifications broadcast -->
+<template id="broadcastBannerTemplate">
+    <div class="broadcast-banner fixed top-0 left-0 right-0 bg-gradient-to-r from-red-500 to-red-600 text-white px-4 py-3 shadow-lg z-50 transform -translate-y-full transition-transform duration-300">
+        <div class="container mx-auto">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <span class="banner-icon text-2xl">📢</span>
+                    <div>
+                        <p class="banner-title font-semibold">Annonce importante</p>
+                        <p class="banner-message text-sm opacity-90">Message</p>
+                    </div>
+                </div>
+                <button class="banner-close text-white hover:text-gray-200 transition-colors">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+</template>
+
+<!-- 6. Modal pour les appels entrants -->
+<template id="callModalTemplate">
+    <div class="call-modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-2xl max-w-sm w-full mx-4 animate-bounce">
+            <div class="p-6 text-center">
+                <div class="call-icon text-6xl mb-4 animate-pulse">📞</div>
+                <h3 class="call-title text-xl font-bold text-gray-900 mb-2">Appel entrant</h3>
+                <p class="call-caller text-gray-600 mb-6">John Doe vous appelle</p>
+
+                <div class="flex space-x-3">
+                    <button class="call-reject flex-1 bg-red-500 hover:bg-red-600 text-white font-medium py-3 px-4 rounded-lg transition-colors">
+                        <svg class="w-5 h-5 inline mr-2" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z" />
+                        </svg>
+                        Rejeter
+                    </button>
+                    <button class="call-answer flex-1 bg-green-500 hover:bg-green-600 text-white font-medium py-3 px-4 rounded-lg transition-colors">
+                        <svg class="w-5 h-5 inline mr-2" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z" />
+                        </svg>
+                        Répondre
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<!-- 7. Script d'initialisation des interactions UI -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Toggle dropdown
+    const notificationButton = document.getElementById('notificationButton');
+    const notificationDropdown = document.getElementById('notificationDropdown');
+
+    if (notificationButton && notificationDropdown) {
+        notificationButton.addEventListener('click', function() {
+            notificationDropdown.classList.toggle('hidden');
+        });
+
+        // Fermer le dropdown si on clique ailleurs
+        document.addEventListener('click', function(event) {
+            if (!notificationButton.contains(event.target) && !notificationDropdown.contains(event.target)) {
+                notificationDropdown.classList.add('hidden');
+            }
+        });
+    }
+
+    // Marquer tout comme lu
+    const markAllRead = document.getElementById('markAllRead');
+    if (markAllRead) {
+        markAllRead.addEventListener('click', async function() {
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/notifications/markAllAsRead', {
+                    method: 'POST'
+                });
+
+                if (response.ok) {
+                    // Retirer tous les indicateurs non lus
+                    document.querySelectorAll('.notification-unread').forEach(dot => dot.remove());
+
+                    // Réinitialiser le badge
+                    const badge = document.querySelector('.notification-badge');
+                    if (badge) {
+                        badge.style.display = 'none';
+                        badge.textContent = '0';
+                    }
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        });
+    }
+});
+
+/**
+ * Fonction globale pour afficher un toast
+ */
+window.showToast = function(message, type = 'info', icon = '🔔', duration = 5000) {
+    const container = document.getElementById('toastContainer');
+    const template = document.getElementById('toastTemplate');
+
+    if (!container || !template) return;
+
+    const toast = template.content.cloneNode(true).querySelector('.toast');
+
+    // Personnaliser le toast
+    toast.querySelector('.toast-icon').textContent = icon;
+    toast.querySelector('.toast-title').textContent = type.charAt(0).toUpperCase() + type.slice(1);
+    toast.querySelector('.toast-message').textContent = message;
+
+    // Ajouter les couleurs selon le type
+    const colors = {
+        success: 'bg-green-50 border-green-200',
+        error: 'bg-red-50 border-red-200',
+        warning: 'bg-yellow-50 border-yellow-200',
+        info: 'bg-blue-50 border-blue-200'
+    };
+
+    toast.classList.add(...(colors[type] || colors.info).split(' '));
+
+    // Ajouter le close handler
+    toast.querySelector('.toast-close').addEventListener('click', () => {
+        toast.style.transform = 'translateX(100%)';
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    });
+
+    // Ajouter au container
+    container.appendChild(toast);
+
+    // Animation d'entrée
+    setTimeout(() => {
+        toast.style.transform = 'translateX(0)';
+    }, 10);
+
+    // Auto-suppression
+    setTimeout(() => {
+        toast.style.transform = 'translateX(100%)';
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, duration);
+};
+
+/**
+ * Fonction globale pour afficher une bannière
+ */
+window.showBanner = function(title, message, type = 'info', icon = '📢', duration = 10000) {
+    const template = document.getElementById('broadcastBannerTemplate');
+    if (!template) return;
+
+    const banner = template.content.cloneNode(true).querySelector('.broadcast-banner');
+
+    // Personnaliser la bannière
+    banner.querySelector('.banner-icon').textContent = icon;
+    banner.querySelector('.banner-title').textContent = title;
+    banner.querySelector('.banner-message').textContent = message;
+
+    // Close handler
+    banner.querySelector('.banner-close').addEventListener('click', () => {
+        banner.style.transform = 'translateY(-100%)';
+        setTimeout(() => banner.remove(), 300);
+    });
+
+    // Ajouter au body
+    document.body.appendChild(banner);
+
+    // Animation d'entrée
+    setTimeout(() => {
+        banner.style.transform = 'translateY(0)';
+    }, 10);
+
+    // Auto-suppression
+    if (duration > 0) {
+        setTimeout(() => {
+            banner.style.transform = 'translateY(-100%)';
+            setTimeout(() => banner.remove(), 300);
+        }, duration);
+    }
+};
+
+/**
+ * Fonction pour afficher le modal d'appel
+ */
+window.showCallModal = function(data) {
+    const template = document.getElementById('callModalTemplate');
+    if (!template) return;
+
+    const modal = template.content.cloneNode(true).querySelector('.call-modal');
+
+    // Personnaliser le modal
+    modal.querySelector('.call-icon').textContent = data.video ? '📹' : '📞';
+    modal.querySelector('.call-title').textContent = data.video ? 'Appel vidéo entrant' : 'Appel audio entrant';
+    modal.querySelector('.call-caller').textContent = `${data.fromUsername || 'Utilisateur'} vous appelle`;
+
+    // Handlers
+    modal.querySelector('.call-reject').addEventListener('click', () => {
+        if (window.notificationService) {
+            window.notificationService.send({
+                type: 'call_rejected',
+                targetUserId: data.fromUserId
+            });
+        }
+        modal.remove();
+    });
+
+    modal.querySelector('.call-answer').addEventListener('click', () => {
+        if (window.notificationService) {
+            window.notificationService.send({
+                type: 'call_accepted',
+                targetUserId: data.fromUserId
+            });
+        }
+        // Rediriger vers la page d'appel
+        window.location.href = `/chat?call=${data.fromUserId}&type=${data.video ? 'video' : 'audio'}`;
+    });
+
+    // Ajouter au body
+    document.body.appendChild(modal);
+
+    // Son de sonnerie
+    if (window.notificationService) {
+        window.notificationService.playNotificationSound('ringtone');
+    }
+};
+</script>
+
+<style>
+/* Animations personnalisées */
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes scale-in {
+    from { transform: scale(0.95); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.animate-fade-in {
+    animation: fade-in 0.3s ease-out;
+}
+
+.animate-scale-in {
+    animation: scale-in 0.3s ease-out;
+}
+
+/* Styles supplémentaires pour les notifications */
+.notification-badge {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: .5;
+    }
+}
+</style>

@@ -1,0 +1,55 @@
+# Fichiers de configuration sensibles
+.env
+.env.local
+.env.*.local
+
+# Données et backups
+*.sql
+*.sql.gz
+*.backup
+data/backups/
+data/exports/
+
+# Logs
+logs/
+*.log
+error_log
+access_log
+
+# Cache et fichiers temporaires
+cache/
+temp/
+tmp/
+*.tmp
+*.cache
+
+# Uploads utilisateurs
+uploads/avatars/
+uploads/documents/
+uploads/temp/
+
+# Dependencies
+vendor/
+node_modules/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Build
+dist/
+build/
+
+# Fichiers de test
+phpunit.xml
+.phpunit.result.cache
+
+# Fichiers système
+desktop.ini
+*.lnk/storage/
+data/

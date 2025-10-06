@@ -1,0 +1,76 @@
+# =====================================
+# DOCKERIGNORE HELIOS
+# Optimisation des builds Docker
+# =====================================
+
+# Fichiers Git
+.git
+.gitignore
+.gitattributes
+
+# Fichiers de configuration locale
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+docker/logs/
+
+# Dossiers temporaires
+tmp/
+temp/
+.tmp/
+
+# Cache et fichiers générés
+cache/
+.cache/
+node_modules/
+vendor/cache/
+
+# Fichiers de backup
+*.bak
+*.backup
+*.old
+*.orig
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Documentation
+README.md
+CHANGELOG.md
+docs/
+
+# Tests
+tests/
+phpunit.xml
+.phpunit.result.cache
+
+# Composer
+composer.phar
+composer.lock
+
+# Assets sources (non compilés)
+src/scss/
+src/less/
+src/ts/
+
+# Docker
+docker-compose.override.yml
+docker-compose.prod.yml
+Dockerfile.dev

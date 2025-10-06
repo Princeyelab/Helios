@@ -1,0 +1,1641 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Organigramme - Helios ESN';
+$activePage = 'organigramme';
+$includeCharts = false;
+
+// Check if user is admin
+$isAdmin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ||
+          (isset($_SESSION['user']['role']) && $_SESSION['user']['role'] === 'admin');
+
+// Module header configuration
+$moduleTitle = 'Organigramme';
+$moduleIcon = 'bi-diagram-3';
+
+if ($isAdmin) {
+    $moduleActions = '
+        <div class="btn-group">
+            <button class="btn btn-glass" id="viewModeBtn" onclick="setViewMode(\'hierarchy\')" data-bs-toggle="tooltip" title="Vue Hiérarchique">
+                <i class="bi bi-diagram-3"></i>
+            </button>
+            <button class="btn btn-glass" id="viewModeGrid" onclick="setViewMode(\'grid\')" data-bs-toggle="tooltip" title="Vue Grille">
+                <i class="bi bi-grid-3x3"></i>
+            </button>
+        </div>
+        <button class="btn btn-primary-glass" id="editModeBtn" onclick="toggleEditMode()">
+            <i class="bi bi-pencil-square"></i> Mode Édition
+        </button>
+        <button class="btn btn-success-glass" id="saveBtn" onclick="saveOrgChart()" style="display: none;">
+            <i class="bi bi-save"></i> Sauvegarder
+        </button>
+        <button class="btn btn-glass" onclick="exportOrgChart()">
+            <i class="bi bi-download"></i> Exporter
+        </button>
+    ';
+} else {
+    $moduleActions = '
+        <button class="btn btn-glass" onclick="exportOrgChart()">
+            <i class="bi bi-download"></i> Exporter
+        </button>
+    ';
+}
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+// Charger les données depuis la BDD
+$users = [];
+$hierarchy = [];
+
+try {
+    // Connexion à la base de données
+    $dbConfig = require __DIR__ . '/../config/database.php';
+    $dsn = "mysql:host={$dbConfig['host']};dbname={$dbConfig['dbname']};charset=utf8mb4";
+    $db = new PDO($dsn, $dbConfig['username'], $dbConfig['password'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
+    ]);
+
+    // Récupérer tous les utilisateurs actifs (staff uniquement)
+    $stmt = $db->prepare("
+        SELECT id, first_name, last_name, email, phone, role, position, department, status, avatar, manager_id
+        FROM users
+        WHERE status = 'active'
+        AND role IN ('admin', 'accountant', 'employee')
+        ORDER BY
+            CASE role
+                WHEN 'admin' THEN 1
+                WHEN 'accountant' THEN 2
+                WHEN 'employee' THEN 3
+            END,
+            last_name, first_name
+    ");
+    $stmt->execute();
+    $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+} catch (Exception $e) {
+    error_log('Erreur chargement organigramme: ' . $e->getMessage());
+}
+
+// Start output buffering for content
+ob_start();
+?>
+
+<!-- Page specific styles -->
+<style>
+/* Modern Organigramme Design System */
+:root {
+    --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --success-gradient: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%);
+    --warning-gradient: linear-gradient(135deg, #ffd89b 0%, #19547b 100%);
+    --danger-gradient: linear-gradient(135deg, #fc466b 0%, #3f5efb 100%);
+    --card-bg: rgba(255, 255, 255, 0.08);
+    --card-hover-bg: rgba(255, 255, 255, 0.12);
+    --border-color: rgba(255, 255, 255, 0.1);
+    --text-primary: rgba(255, 255, 255, 0.95);
+    --text-secondary: rgba(255, 255, 255, 0.7);
+    --text-muted: rgba(255, 255, 255, 0.5);
+}
+
+body {
+    background: linear-gradient(180deg,
+        #001f2b 0%,
+        #003047 38.2%,
+        #004566 61.8%,
+        rgba(0, 69, 102, 0.95) 100%
+    );
+    min-height: 100vh;
+    background-attachment: fixed;
+}
+
+/* Container Layout */
+.org-container {
+    display: flex;
+    gap: 2rem;
+    margin-top: 2rem;
+    position: relative;
+    min-height: 700px;
+}
+
+/* Left Panel - Staff Pool */
+.staff-panel {
+    width: 380px;
+    background: var(--card-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 24px;
+    padding: 1.5rem;
+    position: relative;
+    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    transform-origin: left center;
+    max-height: calc(100vh - 200px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.staff-panel.hidden {
+    transform: translateX(-120%);
+    opacity: 0;
+    width: 0;
+    padding: 0;
+    margin-right: -380px;
+}
+
+.panel-header {
+    margin-bottom: 1.5rem;
+}
+
+.panel-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.panel-subtitle {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+/* Search and Filters */
+.search-filter-section {
+    margin-bottom: 1.5rem;
+}
+
+.search-box {
+    position: relative;
+    margin-bottom: 1rem;
+}
+
+.search-input {
+    width: 100%;
+    padding: 0.875rem 1rem 0.875rem 3rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px solid transparent;
+    border-radius: 16px;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    transition: all 0.3s;
+}
+
+.search-input:focus {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(100, 126, 234, 0.5);
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(100, 126, 234, 0.1);
+}
+
+.search-icon {
+    position: absolute;
+    left: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 1.1rem;
+}
+
+/* Role Filters */
+.role-filters {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.filter-chip {
+    padding: 0.5rem 1rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.3s;
+    white-space: nowrap;
+}
+
+.filter-chip:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateY(-2px);
+}
+
+.filter-chip.active {
+    background: var(--primary-gradient);
+    border-color: transparent;
+    color: white;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(100, 126, 234, 0.3);
+}
+
+/* Staff List */
+.staff-list {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 0.5rem;
+    margin-right: -0.5rem;
+}
+
+.staff-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.staff-list::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 3px;
+}
+
+.staff-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+
+.staff-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+/* Staff Card */
+.staff-card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+    cursor: grab;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.staff-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--primary-gradient);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s;
+}
+
+.staff-card:hover {
+    background: var(--card-hover-bg);
+    transform: translateX(8px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.staff-card:hover::before {
+    transform: scaleX(1);
+}
+
+.staff-card.dragging {
+    opacity: 0.5;
+    transform: scale(0.95);
+    cursor: grabbing;
+}
+
+.staff-card.assigned {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.staff-card-content {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.staff-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--primary-gradient);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(100, 126, 234, 0.2);
+}
+
+.staff-avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    object-fit: cover;
+}
+
+.staff-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.staff-name {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    margin-bottom: 0.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.staff-position {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.staff-badges {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.badge {
+    padding: 0.25rem 0.75rem;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.badge.role-admin {
+    background: rgba(255, 193, 7, 0.15);
+    color: #ffc107;
+}
+
+.badge.role-accountant {
+    background: rgba(28, 200, 138, 0.15);
+    color: #1cc88a;
+}
+
+.badge.role-employee {
+    background: rgba(54, 185, 204, 0.15);
+    color: #36b9cc;
+}
+
+/* Main Chart Area */
+.chart-area {
+    flex: 1;
+    background: var(--card-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 24px;
+    padding: 2rem;
+    position: relative;
+    min-height: 700px;
+    overflow: auto;
+}
+
+/* Edit Mode Banner */
+.edit-banner {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+    color: #1a1a1a;
+    padding: 1rem 1.5rem;
+    border-radius: 16px;
+    margin-bottom: 2rem;
+    display: none;
+    align-items: center;
+    gap: 1rem;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(251, 191, 36, 0.3);
+}
+
+.edit-mode .edit-banner {
+    display: flex;
+}
+
+.edit-banner i {
+    font-size: 1.5rem;
+}
+
+/* Hierarchy Levels */
+.hierarchy-container {
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+    padding: 2rem;
+    min-height: 600px;
+    position: relative;
+}
+
+.hierarchy-level {
+    position: relative;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadeInUp 0.5s forwards;
+}
+
+.hierarchy-level:nth-child(1) { animation-delay: 0.1s; }
+.hierarchy-level:nth-child(2) { animation-delay: 0.2s; }
+.hierarchy-level:nth-child(3) { animation-delay: 0.3s; }
+.hierarchy-level:nth-child(4) { animation-delay: 0.4s; }
+
+@keyframes fadeInUp {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.level-header {
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.level-badge {
+    padding: 0.5rem 1.5rem;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: white;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.level-badge.ceo {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+}
+
+.level-badge.directors {
+    background: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%);
+}
+
+.level-badge.managers {
+    background: linear-gradient(135deg, #1cc88a 0%, #13b872 100%);
+}
+
+.level-badge.employees {
+    background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+}
+
+.level-description {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    margin-left: auto;
+}
+
+/* Drop Zone */
+.drop-zone {
+    min-height: 140px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 2px dashed rgba(255, 255, 255, 0.15);
+    border-radius: 20px;
+    padding: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    position: relative;
+    transition: all 0.3s;
+}
+
+.drop-zone.drag-over {
+    background: rgba(100, 126, 234, 0.1);
+    border-color: rgba(100, 126, 234, 0.5);
+    box-shadow: 0 0 30px rgba(100, 126, 234, 0.2);
+    transform: scale(1.02);
+}
+
+.drop-zone-hint {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: var(--text-muted);
+    pointer-events: none;
+    opacity: 0.8;
+}
+
+.drop-zone-hint i {
+    font-size: 3rem;
+    margin-bottom: 0.5rem;
+    opacity: 0.5;
+}
+
+.drop-zone-hint p {
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+/* Organization Nodes */
+.org-node {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 1.5rem;
+    width: 220px;
+    text-align: center;
+    cursor: move;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.org-node::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    transition: all 0.3s;
+}
+
+.org-node.ceo::before {
+    background: linear-gradient(90deg, #fbbf24, #f59e0b);
+}
+
+.org-node.director::before {
+    background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+}
+
+.org-node.manager::before {
+    background: linear-gradient(90deg, #1cc88a, #13b872);
+}
+
+.org-node.employee::before {
+    background: linear-gradient(90deg, #8b5cf6, #7c3aed);
+}
+
+.org-node:hover {
+    transform: translateY(-8px);
+    background: var(--card-hover-bg);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+.node-avatar {
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 1rem;
+    border-radius: 20px;
+    background: var(--primary-gradient);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    font-size: 1.75rem;
+    box-shadow: 0 8px 24px rgba(100, 126, 234, 0.3);
+    position: relative;
+    overflow: hidden;
+}
+
+.node-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.node-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+.node-role {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.25rem;
+}
+
+.node-department {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.node-actions {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    gap: 0.5rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.org-node:hover .node-actions {
+    opacity: 1;
+}
+
+.node-action {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.node-action:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.1);
+}
+
+.node-action.remove {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.3);
+    color: #ef4444;
+}
+
+.node-action.remove:hover {
+    background: rgba(239, 68, 68, 0.3);
+}
+
+/* Empty State */
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--text-muted);
+}
+
+.empty-state i {
+    font-size: 5rem;
+    opacity: 0.3;
+    margin-bottom: 1rem;
+}
+
+.empty-state h3 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+    font-size: 1rem;
+    opacity: 0.8;
+}
+
+/* Loading Spinner */
+.loading-spinner {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    border-radius: 50%;
+    border-top-color: white;
+    animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Animations */
+@keyframes pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(100, 126, 234, 0.4);
+    }
+    50% {
+        box-shadow: 0 0 0 20px rgba(100, 126, 234, 0);
+    }
+}
+
+@keyframes slideInLeft {
+    from {
+        transform: translateX(-100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* Responsive Design */
+@media (max-width: 1200px) {
+    .org-container {
+        flex-direction: column;
+    }
+
+    .staff-panel {
+        width: 100%;
+        max-width: 100%;
+        max-height: 400px;
+    }
+
+    .staff-panel.hidden {
+        transform: translateY(-120%);
+        margin-bottom: -400px;
+    }
+}
+
+@media (max-width: 768px) {
+    .org-node {
+        width: 180px;
+        padding: 1rem;
+    }
+
+    .node-avatar {
+        width: 60px;
+        height: 60px;
+        font-size: 1.5rem;
+    }
+
+    .hierarchy-container {
+        gap: 2rem;
+        padding: 1rem;
+    }
+}
+
+/* Tooltips */
+[data-bs-toggle="tooltip"] {
+    position: relative;
+}
+
+/* Success Animation */
+.success-animation {
+    animation: successPulse 0.6s ease;
+}
+
+@keyframes successPulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.05);
+    }
+}
+
+/* Grid View */
+.grid-view {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1.5rem;
+    padding: 2rem;
+}
+
+.grid-view .org-node {
+    width: 100%;
+    cursor: default;
+}
+
+/* Connection Lines (for hierarchy view) */
+.connection-lines {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.connection-line {
+    stroke: rgba(255, 255, 255, 0.2);
+    stroke-width: 2;
+    fill: none;
+}
+</style>
+
+<div class="org-container">
+    <!-- Staff Panel -->
+    <div class="staff-panel" id="staffPanel">
+        <div class="panel-header">
+            <div class="panel-title">
+                <i class="bi bi-people-fill"></i>
+                Équipe Disponible
+            </div>
+            <div class="panel-subtitle">
+                Glissez et déposez les membres pour créer votre organigramme
+            </div>
+        </div>
+
+        <div class="search-filter-section">
+            <div class="search-box">
+                <i class="bi bi-search search-icon"></i>
+                <input type="text"
+                       class="search-input"
+                       placeholder="Rechercher un membre..."
+                       id="searchStaff">
+            </div>
+
+            <div class="role-filters">
+                <div class="filter-chip active" data-role="all">
+                    <i class="bi bi-people"></i> Tous
+                </div>
+                <div class="filter-chip" data-role="admin">
+                    <i class="bi bi-shield"></i> Admin
+                </div>
+                <div class="filter-chip" data-role="accountant">
+                    <i class="bi bi-calculator"></i> Comptable
+                </div>
+                <div class="filter-chip" data-role="employee">
+                    <i class="bi bi-person"></i> Employé
+                </div>
+            </div>
+        </div>
+
+        <div class="staff-list" id="staffList">
+            <?php
+require_once __DIR__ . '/../helpers.php'; foreach ($users as $user):
+                $initials = strtoupper(($user['first_name'][0] ?? '') . ($user['last_name'][0] ?? ''));
+                $fullName = trim($user['first_name'] . ' ' . $user['last_name']);
+                $roleDisplay = $user['role'] === 'admin' ? 'Administrateur' :
+                              ($user['role'] === 'accountant' ? 'Comptable' : 'Employé');
+            ?>
+            <div class="staff-card"
+                 draggable="true"
+                 data-user-id="<?= $user['id'] ?>"
+                 data-user='<?= htmlspecialchars(json_encode($user), ENT_QUOTES, 'UTF-8') ?>'
+                 data-role="<?= $user['role'] ?>">
+                <div class="staff-card-content">
+                    <div class="staff-avatar">
+                        <?php
+require_once __DIR__ . '/../helpers.php'; if ($user['avatar']): ?>
+                            <img src="/uploads/avatars/<?= $user['avatar'] ?>" alt="<?= $fullName ?>">
+                        <?php
+require_once __DIR__ . '/../helpers.php'; else: ?>
+                            <?= $initials ?>
+                        <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+                    </div>
+                    <div class="staff-info">
+                        <div class="staff-name"><?= htmlspecialchars($fullName) ?></div>
+                        <div class="staff-position"><?= htmlspecialchars($user['position'] ?: $roleDisplay) ?></div>
+                        <div class="staff-badges">
+                            <span class="badge role-<?= $user['role'] ?>"><?= $roleDisplay ?></span>
+                            <?php
+require_once __DIR__ . '/../helpers.php'; if ($user['department']): ?>
+                            <span class="badge"><?= htmlspecialchars($user['department']) ?></span>
+                            <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php
+require_once __DIR__ . '/../helpers.php'; endforeach; ?>
+        </div>
+    </div>
+
+    <!-- Chart Area -->
+    <div class="chart-area" id="chartArea">
+        <div class="edit-banner">
+            <i class="bi bi-pencil-square"></i>
+            <span>Mode édition activé - Glissez les membres dans les zones appropriées</span>
+            <button class="btn btn-sm btn-dark ms-auto" onclick="autoArrange()">
+                <i class="bi bi-magic"></i> Organisation Auto
+            </button>
+        </div>
+
+        <div class="hierarchy-container" id="hierarchyContainer">
+            <!-- CEO Level -->
+            <div class="hierarchy-level">
+                <div class="level-header">
+                    <span class="level-badge ceo">
+                        <i class="bi bi-star-fill"></i> Direction Générale
+                    </span>
+                    <span class="level-description">CEO / Président / Directeur Général</span>
+                </div>
+                <div class="drop-zone" data-zone="ceo" data-max="1">
+                    <div class="drop-zone-hint">
+                        <i class="bi bi-person-plus-fill"></i>
+                        <p>Glissez le dirigeant principal ici</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Directors Level -->
+            <div class="hierarchy-level">
+                <div class="level-header">
+                    <span class="level-badge directors">
+                        <i class="bi bi-briefcase-fill"></i> Direction
+                    </span>
+                    <span class="level-description">Directeurs / Responsables de pôles</span>
+                </div>
+                <div class="drop-zone" data-zone="directors">
+                    <div class="drop-zone-hint">
+                        <i class="bi bi-people-fill"></i>
+                        <p>Glissez les directeurs ici</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Managers Level -->
+            <div class="hierarchy-level">
+                <div class="level-header">
+                    <span class="level-badge managers">
+                        <i class="bi bi-person-badge-fill"></i> Management
+                    </span>
+                    <span class="level-description">Managers / Chefs d'équipe</span>
+                </div>
+                <div class="drop-zone" data-zone="managers">
+                    <div class="drop-zone-hint">
+                        <i class="bi bi-people-fill"></i>
+                        <p>Glissez les managers ici</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Employees Level -->
+            <div class="hierarchy-level">
+                <div class="level-header">
+                    <span class="level-badge employees">
+                        <i class="bi bi-person-fill"></i> Équipe
+                    </span>
+                    <span class="level-description">Employés / Consultants</span>
+                </div>
+                <div class="drop-zone" data-zone="employees">
+                    <div class="drop-zone-hint">
+                        <i class="bi bi-people-fill"></i>
+                        <p>Glissez les membres de l'équipe ici</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Empty State (shown when no hierarchy exists for non-admins) -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+            <i class="bi bi-diagram-3"></i>
+            <h3>Aucun organigramme établi</h3>
+            <p>L'organigramme de l'entreprise n'a pas encore été défini.</p>
+        </div>
+    </div>
+</div>
+
+<!-- Page specific scripts -->
+<script>
+// State Management
+let editMode = false;
+let viewMode = 'hierarchy'; // 'hierarchy' or 'grid'
+let draggedElement = null;
+let orgStructure = {
+    ceo: null,
+    directors: [],
+    managers: [],
+    employees: []
+};
+let assignedUsers = new Set();
+
+// Initialize
+document.addEventListener('DOMContentLoaded', async function() {
+    <?php
+require_once __DIR__ . '/../helpers.php'; if ($isAdmin): ?>
+    // Admin initialization
+    initializeFilters();
+    await loadExistingHierarchy();
+    updateStaffVisibility();
+    <?php
+require_once __DIR__ . '/../helpers.php'; else: ?>
+    // Non-admin: load read-only view
+    await loadReadOnlyView();
+    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+
+    // Initialize tooltips
+    const tooltips = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+    tooltips.forEach(el => new bootstrap.Tooltip(el));
+});
+
+// Toggle Edit Mode
+function toggleEditMode() {
+    <?php
+require_once __DIR__ . '/../helpers.php'; if (!$isAdmin): ?>
+    return;
+    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+
+    editMode = !editMode;
+    const staffPanel = document.getElementById('staffPanel');
+    const chartArea = document.getElementById('chartArea');
+    const editBtn = document.getElementById('editModeBtn');
+    const saveBtn = document.getElementById('saveBtn');
+
+    if (editMode) {
+        staffPanel.classList.remove('hidden');
+        chartArea.classList.add('edit-mode');
+        editBtn.innerHTML = '<i class="bi bi-x-circle"></i> Quitter l\'édition';
+        editBtn.classList.remove('btn-primary-glass');
+        editBtn.classList.add('btn-warning-glass');
+        saveBtn.style.display = '';
+        initDragAndDrop();
+    } else {
+        staffPanel.classList.add('hidden');
+        chartArea.classList.remove('edit-mode');
+        editBtn.innerHTML = '<i class="bi bi-pencil-square"></i> Mode Édition';
+        editBtn.classList.add('btn-primary-glass');
+        editBtn.classList.remove('btn-warning-glass');
+        saveBtn.style.display = 'none';
+    }
+}
+
+// Set View Mode
+function setViewMode(mode) {
+    viewMode = mode;
+    const container = document.getElementById('hierarchyContainer');
+
+    if (mode === 'grid') {
+        container.classList.add('grid-view');
+        container.classList.remove('hierarchy-container');
+        document.getElementById('viewModeGrid').classList.add('active');
+        document.getElementById('viewModeBtn').classList.remove('active');
+    } else {
+        container.classList.remove('grid-view');
+        container.classList.add('hierarchy-container');
+        document.getElementById('viewModeBtn').classList.add('active');
+        document.getElementById('viewModeGrid').classList.remove('active');
+    }
+}
+
+// Initialize Filters
+function initializeFilters() {
+    // Role filters
+    document.querySelectorAll('.filter-chip').forEach(chip => {
+        chip.addEventListener('click', function() {
+            document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+            this.classList.add('active');
+            filterStaff();
+        });
+    });
+
+    // Search input
+    document.getElementById('searchStaff')?.addEventListener('input', filterStaff);
+}
+
+// Filter Staff
+function filterStaff() {
+    const searchTerm = document.getElementById('searchStaff')?.value.toLowerCase() || '';
+    const activeRole = document.querySelector('.filter-chip.active')?.dataset.role || 'all';
+
+    document.querySelectorAll('.staff-card').forEach(card => {
+        const name = card.querySelector('.staff-name').textContent.toLowerCase();
+        const position = card.querySelector('.staff-position').textContent.toLowerCase();
+        const role = card.dataset.role;
+
+        const matchesSearch = name.includes(searchTerm) || position.includes(searchTerm);
+        const matchesRole = activeRole === 'all' || role === activeRole;
+
+        card.style.display = matchesSearch && matchesRole ? '' : 'none';
+    });
+}
+
+// Initialize Drag and Drop
+function initDragAndDrop() {
+    // Staff cards
+    document.querySelectorAll('.staff-card').forEach(card => {
+        if (!card.classList.contains('assigned')) {
+            card.addEventListener('dragstart', handleDragStart);
+            card.addEventListener('dragend', handleDragEnd);
+        }
+    });
+
+    // Drop zones
+    document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.addEventListener('dragover', handleDragOver);
+        zone.addEventListener('drop', handleDrop);
+        zone.addEventListener('dragleave', handleDragLeave);
+        zone.addEventListener('dragenter', handleDragEnter);
+    });
+
+    // Org nodes (for moving between zones)
+    document.querySelectorAll('.org-node').forEach(node => {
+        node.draggable = true;
+        node.addEventListener('dragstart', handleDragStart);
+        node.addEventListener('dragend', handleDragEnd);
+    });
+}
+
+// Drag Start
+function handleDragStart(e) {
+    draggedElement = e.target;
+    e.target.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+}
+
+// Drag End
+function handleDragEnd(e) {
+    e.target.classList.remove('dragging');
+    document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.classList.remove('drag-over');
+    });
+}
+
+// Drag Over
+function handleDragOver(e) {
+    if (e.preventDefault) {
+        e.preventDefault();
+    }
+    e.dataTransfer.dropEffect = 'move';
+    return false;
+}
+
+// Drag Enter
+function handleDragEnter(e) {
+    const zone = e.target.closest('.drop-zone');
+    if (zone && draggedElement) {
+        zone.classList.add('drag-over');
+    }
+}
+
+// Drag Leave
+function handleDragLeave(e) {
+    const zone = e.target.closest('.drop-zone');
+    if (zone && !zone.contains(e.relatedTarget)) {
+        zone.classList.remove('drag-over');
+    }
+}
+
+// Drop
+function handleDrop(e) {
+    if (e.stopPropagation) {
+        e.stopPropagation();
+    }
+    e.preventDefault();
+
+    const zone = e.target.closest('.drop-zone');
+    if (!zone || !draggedElement) return;
+
+    zone.classList.remove('drag-over');
+
+    const zoneType = zone.dataset.zone;
+    const maxItems = zone.dataset.max ? parseInt(zone.dataset.max) : Infinity;
+
+    // Check if zone is full
+    const currentNodes = zone.querySelectorAll('.org-node').length;
+    if (currentNodes >= maxItems && !draggedElement.classList.contains('org-node')) {
+        showNotification('Cette zone ne peut contenir qu\'un seul élément', 'warning');
+        return;
+    }
+
+    // Get user data
+    const userData = JSON.parse(draggedElement.dataset.user);
+
+    // If dragging from another zone, remove from old zone first
+    if (draggedElement.classList.contains('org-node')) {
+        draggedElement.remove();
+    } else {
+        // Mark staff card as assigned
+        draggedElement.classList.add('assigned');
+        assignedUsers.add(parseInt(userData.id));
+    }
+
+    // Create and add node
+    const node = createOrgNode(userData, zoneType);
+
+    // Hide hint if first element
+    const hint = zone.querySelector('.drop-zone-hint');
+    if (hint) {
+        hint.style.display = 'none';
+    }
+
+    zone.appendChild(node);
+
+    // Update structure
+    updateOrgStructure();
+
+    // Animate node appearance
+    node.style.animation = 'fadeIn 0.5s ease';
+
+    return false;
+}
+
+// Create Organization Node
+function createOrgNode(user, level) {
+    // Vérifier si user est un objet valide
+    if (!user || typeof user !== 'object') {
+        console.error('Invalid user object:', user);
+        return null;
+    }
+
+    const initials = ((user.first_name ? user.first_name[0] : '') + (user.last_name ? user.last_name[0] : '')).toUpperCase() || 'NA';
+    const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Sans nom';
+    const roleClass = level === 'ceo' ? 'ceo' :
+                     level === 'directors' ? 'director' :
+                     level === 'managers' ? 'manager' : 'employee';
+
+    const node = document.createElement('div');
+    node.className = `org-node ${roleClass}`;
+    node.dataset.userId = user.id;
+    node.dataset.user = JSON.stringify(user);
+    node.draggable = true;
+
+    const roleDisplay = user.role === 'admin' ? 'Administrateur' :
+                       user.role === 'accountant' ? 'Comptable' : 'Employé';
+
+    node.innerHTML = `
+        <div class="node-actions">
+            <div class="node-action edit" onclick="editNode(${user.id})" title="Modifier">
+                <i class="bi bi-pencil"></i>
+            </div>
+            <div class="node-action remove" onclick="removeNode(this, ${user.id})" title="Retirer">
+                <i class="bi bi-x-lg"></i>
+            </div>
+        </div>
+        <div class="node-avatar">
+            ${user.avatar ?
+                `<img src="/uploads/avatars/${user.avatar}" alt="${fullName}">` :
+                initials
+            }
+        </div>
+        <div class="node-name">${fullName}</div>
+        <div class="node-role">${user.position || roleDisplay}</div>
+        ${user.department ? `<div class="node-department">${user.department}</div>` : ''}
+    `;
+
+    // Add drag events
+    node.addEventListener('dragstart', handleDragStart);
+    node.addEventListener('dragend', handleDragEnd);
+
+    return node;
+}
+
+// Remove Node
+function removeNode(element, userId) {
+    const node = element.closest('.org-node');
+    const zone = node.parentElement;
+
+    // Remove from assigned users
+    assignedUsers.delete(parseInt(userId));
+
+    // Show staff card again
+    const staffCard = document.querySelector(`.staff-card[data-user-id="${userId}"]`);
+    if (staffCard) {
+        staffCard.classList.remove('assigned');
+    }
+
+    // Animate removal
+    node.style.animation = 'fadeOut 0.3s ease';
+    setTimeout(() => {
+        node.remove();
+
+        // Show hint if zone is empty
+        if (zone.querySelectorAll('.org-node').length === 0) {
+            const hint = zone.querySelector('.drop-zone-hint');
+            if (hint) {
+                hint.style.display = '';
+            }
+        }
+
+        updateOrgStructure();
+    }, 300);
+}
+
+// Edit Node (placeholder for future functionality)
+function editNode(userId) {
+    console.log('Edit user:', userId);
+    // Future: Open modal to edit user role/position in org
+}
+
+// Update Organization Structure
+function updateOrgStructure() {
+    orgStructure = {
+        ceo: null,
+        directors: [],
+        managers: [],
+        employees: []
+    };
+
+    // Get CEO
+    const ceoNode = document.querySelector('[data-zone="ceo"] .org-node');
+    if (ceoNode) {
+        orgStructure.ceo = parseInt(ceoNode.dataset.userId);
+    }
+
+    // Get Directors
+    document.querySelectorAll('[data-zone="directors"] .org-node').forEach(node => {
+        orgStructure.directors.push(parseInt(node.dataset.userId));
+    });
+
+    // Get Managers
+    document.querySelectorAll('[data-zone="managers"] .org-node').forEach(node => {
+        orgStructure.managers.push(parseInt(node.dataset.userId));
+    });
+
+    // Get Employees
+    document.querySelectorAll('[data-zone="employees"] .org-node').forEach(node => {
+        orgStructure.employees.push(parseInt(node.dataset.userId));
+    });
+}
+
+// Update Staff Visibility
+function updateStaffVisibility() {
+    document.querySelectorAll('.staff-card').forEach(card => {
+        const userId = parseInt(card.dataset.userId);
+        if (assignedUsers.has(userId)) {
+            card.classList.add('assigned');
+        } else {
+            card.classList.remove('assigned');
+        }
+    });
+}
+
+// Auto Arrange (AI-like organization)
+async function autoArrange() {
+    // Clear current arrangement
+    document.querySelectorAll('.org-node').forEach(node => node.remove());
+    document.querySelectorAll('.drop-zone-hint').forEach(hint => hint.style.display = '');
+    assignedUsers.clear();
+    updateStaffVisibility();
+
+    const users = <?= json_encode($users) ?>;
+
+    // Auto-assign based on roles
+    users.forEach(user => {
+        let zone = null;
+
+        // Simple heuristic for auto-assignment
+        if (user.role === 'admin' && !orgStructure.ceo) {
+            zone = document.querySelector('[data-zone="ceo"]');
+            orgStructure.ceo = user.id;
+        } else if (user.role === 'accountant' || (user.role === 'admin' && orgStructure.ceo)) {
+            zone = document.querySelector('[data-zone="directors"]');
+            if (orgStructure.directors.length < 4) {
+                orgStructure.directors.push(user.id);
+            } else {
+                zone = document.querySelector('[data-zone="managers"]');
+                orgStructure.managers.push(user.id);
+            }
+        } else if (user.position && user.position.toLowerCase().includes('manager')) {
+            zone = document.querySelector('[data-zone="managers"]');
+            orgStructure.managers.push(user.id);
+        } else {
+            zone = document.querySelector('[data-zone="employees"]');
+            orgStructure.employees.push(user.id);
+        }
+
+        if (zone) {
+            const node = createOrgNode(user, zone.dataset.zone);
+            if (node) {
+                zone.appendChild(node);
+                assignedUsers.add(parseInt(user.id));
+
+                const hint = zone.querySelector('.drop-zone-hint');
+                if (hint) hint.style.display = 'none';
+            }
+        }
+    });
+
+    updateStaffVisibility();
+    showNotification('Organisation automatique appliquée', 'success');
+}
+
+// Save Organization Chart
+async function saveOrgChart() {
+    <?php
+require_once __DIR__ . '/../helpers.php'; if (!$isAdmin): ?>
+    showNotification('Vous n\'avez pas les droits pour modifier l\'organigramme', 'error');
+    return;
+    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+
+    if (!editMode) {
+        showNotification('Activez le mode édition pour sauvegarder', 'warning');
+        return;
+    }
+
+    updateOrgStructure();
+
+    if (!orgStructure.ceo) {
+        showNotification('Veuillez désigner un dirigeant principal', 'warning');
+        return;
+    }
+
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/save', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(orgStructure)
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showNotification('Organigramme sauvegardé avec succès', 'success');
+
+            // Add success animation
+            document.querySelectorAll('.org-node').forEach(node => {
+                node.classList.add('success-animation');
+                setTimeout(() => node.classList.remove('success-animation'), 600);
+            });
+
+            // Exit edit mode after save
+            setTimeout(() => toggleEditMode(), 1000);
+        } else {
+            showNotification(data.error || 'Erreur lors de la sauvegarde', 'error');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showNotification('Erreur lors de la sauvegarde', 'error');
+    }
+}
+
+// Load Existing Hierarchy
+async function loadExistingHierarchy() {
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/load');
+        const data = await response.json();
+
+        if (data.success && data.hierarchy) {
+            const hierarchy = data.hierarchy;
+            const users = <?= json_encode($users) ?>;
+            const userMap = {};
+
+            users.forEach(user => {
+                userMap[user.id] = user;
+            });
+
+            // Place CEO
+            if (hierarchy.ceo && userMap[hierarchy.ceo]) {
+                placeUserInZone(hierarchy.ceo, 'ceo', userMap);
+            }
+
+            // Place Directors
+            hierarchy.directors?.forEach(id => {
+                if (userMap[id]) {
+                    placeUserInZone(id, 'directors', userMap);
+                }
+            });
+
+            // Place Managers
+            hierarchy.managers?.forEach(id => {
+                if (userMap[id]) {
+                    placeUserInZone(id, 'managers', userMap);
+                }
+            });
+
+            // Place Employees
+            hierarchy.employees?.forEach(id => {
+                if (userMap[id]) {
+                    placeUserInZone(id, 'employees', userMap);
+                }
+            });
+
+            updateStaffVisibility();
+        }
+    } catch (error) {
+        console.error('Error loading hierarchy:', error);
+    }
+}
+
+// Place User in Zone
+function placeUserInZone(userId, zoneType, userMap) {
+    const user = userMap[userId];
+    if (!user) {
+        console.error('User not found for ID:', userId);
+        return;
+    }
+
+    const zone = document.querySelector(`[data-zone="${zoneType}"]`);
+    if (!zone) {
+        console.error('Zone not found:', zoneType);
+        return;
+    }
+
+    const node = createOrgNode(user, zoneType);
+    if (!node) {
+        console.error('Failed to create node for user:', user);
+        return;
+    }
+
+    // Hide hint
+    const hint = zone.querySelector('.drop-zone-hint');
+    if (hint) {
+        hint.style.display = 'none';
+    }
+
+    zone.appendChild(node);
+    assignedUsers.add(parseInt(userId));
+}
+
+// Load Read-Only View (for non-admins)
+async function loadReadOnlyView() {
+    <?php
+require_once __DIR__ . '/../helpers.php'; if ($isAdmin): ?>
+    return;
+    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+
+    document.getElementById('staffPanel').style.display = 'none';
+
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/organigramme/load');
+        const data = await response.json();
+
+        if (data.success && data.hierarchy &&
+            (data.hierarchy.ceo || data.hierarchy.directors?.length ||
+             data.hierarchy.managers?.length || data.hierarchy.employees?.length)) {
+
+            const users = <?= json_encode($users) ?>;
+            const userMap = {};
+            users.forEach(user => {
+                userMap[user.id] = user;
+            });
+
+            // Display existing hierarchy
+            const hierarchy = data.hierarchy;
+
+            // Place users in their zones
+            if (hierarchy.ceo && userMap[hierarchy.ceo]) {
+                placeUserInZone(hierarchy.ceo, 'ceo', userMap);
+            }
+
+            hierarchy.directors?.forEach(id => {
+                if (userMap[id]) placeUserInZone(id, 'directors', userMap);
+            });
+
+            hierarchy.managers?.forEach(id => {
+                if (userMap[id]) placeUserInZone(id, 'managers', userMap);
+            });
+
+            hierarchy.employees?.forEach(id => {
+                if (userMap[id]) placeUserInZone(id, 'employees', userMap);
+            });
+
+            // Remove drag functionality and actions for read-only
+            document.querySelectorAll('.org-node').forEach(node => {
+                node.draggable = false;
+                node.style.cursor = 'default';
+                const actions = node.querySelector('.node-actions');
+                if (actions) actions.remove();
+            });
+        } else {
+            // Show empty state
+            document.getElementById('hierarchyContainer').style.display = 'none';
+            document.getElementById('emptyState').style.display = 'block';
+        }
+    } catch (error) {
+        console.error('Error loading read-only view:', error);
+        document.getElementById('hierarchyContainer').style.display = 'none';
+        document.getElementById('emptyState').style.display = 'block';
+    }
+}
+
+// Export Organization Chart
+function exportOrgChart() {
+    window.print();
+}
+
+// Show Notification (using existing GlassNotification if available)
+function showNotification(message, type = 'info') {
+    if (typeof GlassNotification !== 'undefined') {
+        GlassNotification.showAlert(message, type);
+    } else {
+        // Fallback to console
+        console.log(`[${type}] ${message}`);
+    }
+}
+
+// Add fadeOut animation
+const style = document.createElement('style');
+style.textContent = `
+@keyframes fadeOut {
+    to {
+        opacity: 0;
+        transform: scale(0.8);
+    }
+}
+`;
+document.head.appendChild(style);
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+// Get the buffered content
+$content = ob_get_clean();
+
+// Include the layout template
+include __DIR__ . '/../Views/template-glassmorphism.phtml';
+?>

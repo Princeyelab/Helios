@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  # WebSocket Server for Chat
+  websocket:
+    build:
+      context: .
+      dockerfile: Dockerfile.websocket
+    container_name: helios-websocket
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./src:/var/www/html
+    networks:
+      - helios-network
+    depends_on:
+      - mysql
+    environment:
+      - DB_HOST=mysql
+      - DB_USER=root
+      - DB_PASSWORD=root_password
+      - DB_NAME=helios_db
+    restart: unless-stopped
+
+  # Existing services should be added to the same network
+  nginx:
+    networks:
+      - helios-network
+
+  php-fpm:
+    networks:
+      - helios-network
+
+  mysql:
+    networks:
+      - helios-network
+
+  phpmyadmin:
+    networks:
+      - helios-network
+
+networks:
+  helios-network:
+    driver: bridge

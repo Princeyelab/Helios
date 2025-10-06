@@ -1,0 +1,932 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Primes et Bonus - Helios ESN';
+$activePage = 'primes';
+$includeCharts = false;
+
+// Module header configuration
+$moduleTitle = 'Primes et Bonus';
+$moduleIcon = 'bi-gift-fill';
+$isAdmin = $_SESSION['user_role'] === 'admin' || $_SESSION['user_role'] === 'hr';
+$moduleActions = $isAdmin ? '
+    <button class="btn btn-primary-glass" onclick="openAddPrimeModal()">
+        <i class="bi bi-plus-circle"></i> Ajouter une prime
+    </button>
+' : '';
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+// Start output buffering for content
+ob_start();
+?>
+
+<!-- Page specific styles -->
+<style>
+/* Premium Glassmorphism Dark Theme */
+body {
+    background: linear-gradient(180deg,
+        #001f2b 0%,
+        #003047 38.2%,
+        #004566 61.8%,
+        rgba(0, 69, 102, 0.95) 100%
+    );
+    min-height: 100vh;
+    background-attachment: fixed;
+}
+
+/* Prime Cards Grid */
+.primes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1.5rem;
+    margin-top: 2rem;
+}
+
+/* Prime Card */
+.prime-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 2rem;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: pointer;
+}
+
+.prime-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.prime-card:hover::before {
+    opacity: 1;
+}
+
+.prime-card:hover {
+    transform: translateY(-8px) scale(1.02);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+}
+
+/* Prime Icon */
+.prime-icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    margin-bottom: 1.5rem;
+    position: relative;
+    transition: all 0.3s ease;
+}
+
+.prime-card:hover .prime-icon {
+    transform: scale(1.1) rotate(5deg);
+}
+
+/* Prime Content */
+.prime-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    margin-bottom: 0.5rem;
+    letter-spacing: -0.02em;
+}
+
+.prime-description {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+}
+
+.prime-amount {
+    font-size: 1.75rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #00bfff, #0080ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.5rem;
+}
+
+.prime-frequency {
+    font-size: 0.875rem;
+    color: rgba(255, 255, 255, 0.5);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Prime Tags */
+.prime-tags {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    flex-wrap: wrap;
+}
+
+.prime-tag {
+    padding: 0.25rem 0.75rem;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.8);
+    transition: all 0.2s ease;
+}
+
+.prime-tag:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.05);
+}
+
+/* Categories Section */
+.categories-header {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    flex-wrap: wrap;
+}
+
+.category-filter {
+    padding: 0.625rem 1.25rem;
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 16px;
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-weight: 500;
+}
+
+.category-filter:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: translateY(-2px);
+}
+
+.category-filter.active {
+    background: linear-gradient(135deg, #00bfff, #0080ff);
+    border-color: transparent;
+    color: white;
+}
+
+/* Info Banner */
+.info-banner {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.info-banner-icon {
+    font-size: 2rem;
+}
+
+.info-banner-content {
+    flex: 1;
+}
+
+.info-banner-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    margin-bottom: 0.25rem;
+}
+
+.info-banner-text {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.95rem;
+}
+
+/* Admin Actions */
+.admin-actions {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    gap: 0.5rem;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.prime-card:hover .admin-actions {
+    opacity: 1;
+}
+
+.admin-action-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.admin-action-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.1);
+}
+
+.admin-action-btn.delete:hover {
+    background: rgba(220, 53, 69, 0.3);
+    border-color: rgba(220, 53, 69, 0.5);
+    color: #ff6b6b;
+}
+
+/* Modal Styles */
+.modal-content {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+}
+
+.modal-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-title {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.form-label {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.form-control,
+.form-select {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.form-control:focus,
+.form-select:focus {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: #00bfff;
+    box-shadow: 0 0 0 0.25rem rgba(0, 191, 255, 0.25);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Icon Picker */
+.icon-picker {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.5rem;
+    margin-top: 1rem;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 0.5rem;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+}
+
+.icon-option {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.icon-option:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: scale(1.1);
+}
+
+.icon-option.selected {
+    border-color: #00bfff;
+    background: rgba(0, 191, 255, 0.2);
+}
+
+/* Animations */
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.prime-card {
+    animation: fadeInUp 0.6s ease-out;
+}
+
+.prime-card:nth-child(1) { animation-delay: 0.1s; }
+.prime-card:nth-child(2) { animation-delay: 0.2s; }
+.prime-card:nth-child(3) { animation-delay: 0.3s; }
+.prime-card:nth-child(4) { animation-delay: 0.4s; }
+.prime-card:nth-child(5) { animation-delay: 0.5s; }
+.prime-card:nth-child(6) { animation-delay: 0.6s; }
+
+/* Responsive */
+@media (max-width: 768px) {
+    .primes-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .categories-header {
+        overflow-x: auto;
+        padding-bottom: 0.5rem;
+    }
+}
+</style>
+
+<!-- Main Content -->
+<div class="container-fluid">
+    <!-- Info Banner -->
+    <div class="info-banner">
+        <div class="info-banner-icon">💰</div>
+        <div class="info-banner-content">
+            <div class="info-banner-title">Découvrez vos primes et avantages</div>
+            <div class="info-banner-text">
+                En tant que collaborateur Helios ESN, vous bénéficiez de nombreuses primes et avantages.
+                Retrouvez ici l'ensemble des primes disponibles selon votre profil et vos performances.
+            </div>
+        </div>
+    </div>
+
+    <!-- Categories Filter -->
+    <div class="categories-header">
+        <button class="category-filter active" data-category="all" onclick="filterPrimes('all')">
+            Toutes les primes
+        </button>
+        <button class="category-filter" data-category="performance" onclick="filterPrimes('performance')">
+            Performance
+        </button>
+        <button class="category-filter" data-category="collective" onclick="filterPrimes('collective')">
+            Collectives
+        </button>
+        <button class="category-filter" data-category="exceptional" onclick="filterPrimes('exceptional')">
+            Exceptionnelles
+        </button>
+        <button class="category-filter" data-category="benefits" onclick="filterPrimes('benefits')">
+            Avantages
+        </button>
+    </div>
+
+    <!-- Primes Grid -->
+    <div class="primes-grid" id="primesGrid">
+        <!-- Les primes seront chargées ici -->
+    </div>
+</div>
+
+<!-- Modal Ajout/Modification Prime (Admin) -->
+<?php
+require_once __DIR__ . '/../helpers.php'; if ($isAdmin): ?>
+<div class="modal fade" id="primeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" id="primeModalTitle">
+                    <i class="bi bi-gift-fill" style="color: #00bfff;"></i>
+                    Ajouter une prime
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="primeForm">
+                    <input type="hidden" id="primeId" name="id">
+
+                    <div class="mb-3">
+                        <label class="form-label">Nom de la prime *</label>
+                        <input type="text" class="form-control" id="primeName" name="name" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" id="primeDescription" name="description" rows="3"></textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Montant</label>
+                            <input type="text" class="form-control" id="primeAmount" name="amount"
+                                   placeholder="Ex: 500€, 13ème mois, etc.">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Fréquence</label>
+                            <select class="form-select" id="primeFrequency" name="frequency">
+                                <option value="Annuelle">Annuelle</option>
+                                <option value="Trimestrielle">Trimestrielle</option>
+                                <option value="Mensuelle">Mensuelle</option>
+                                <option value="Ponctuelle">Ponctuelle</option>
+                                <option value="Sur objectifs">Sur objectifs</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Catégorie</label>
+                        <select class="form-select" id="primeCategory" name="category">
+                            <option value="performance">Performance</option>
+                            <option value="collective">Collective</option>
+                            <option value="exceptional">Exceptionnelle</option>
+                            <option value="benefits">Avantage</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Couleur de fond</label>
+                        <input type="color" class="form-control form-control-color" id="primeColor" name="color"
+                               value="#00bfff">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Icône</label>
+                        <input type="hidden" id="primeIcon" name="icon" value="💰">
+                        <div class="icon-picker" id="iconPicker">
+                            <!-- Les icônes seront ajoutées par JavaScript -->
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Tags (séparés par des virgules)</label>
+                        <input type="text" class="form-control" id="primeTags" name="tags"
+                               placeholder="Ex: CDI, Consultant, Senior">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-glass" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary-glass" onclick="savePrime()">
+                    <i class="bi bi-check-lg"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+
+<!-- Page specific scripts -->
+<script>
+// Données des primes (statiques pour l'instant)
+let primesData = [];
+let currentFilter = 'all';
+let editingPrimeId = null;
+
+// Icônes disponibles pour les primes
+const availableIcons = [
+    '💰', '💵', '💳', '🎁', '🏆', '⭐', '🌟', '✨', '🎯', '🚀',
+    '📈', '💎', '🏅', '🥇', '🎖️', '👑', '🔥', '⚡', '💪', '🎉',
+    '🎊', '🏖️', '✈️', '🏠', '🚗', '🍽️', '🎓', '💼', '🩺', '🛡️'
+];
+
+// Initialisation au chargement de la page
+document.addEventListener('DOMContentLoaded', function() {
+    loadPrimes();
+
+    <?php
+require_once __DIR__ . '/../helpers.php'; if ($isAdmin): ?>
+    setupIconPicker();
+    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+});
+
+// Charger les primes
+async function loadPrimes() {
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/primes/list', {
+            method: 'GET',
+            credentials: 'include'
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            primesData = data.primes || [];
+        } else {
+            // Utiliser des données par défaut si l'API ne répond pas
+            primesData = getDefaultPrimes();
+        }
+    } catch (error) {
+        console.log('Utilisation des données par défaut');
+        primesData = getDefaultPrimes();
+    }
+
+    displayPrimes();
+}
+
+// Données par défaut des primes communes en entreprise
+function getDefaultPrimes() {
+    return [
+        {
+            id: 1,
+            name: '13ème mois',
+            description: 'Prime annuelle équivalente à un mois de salaire supplémentaire',
+            amount: '1 mois de salaire',
+            frequency: 'Annuelle',
+            category: 'collective',
+            icon: '💰',
+            color: '#10b981',
+            tags: ['CDI', 'Tous']
+        },
+        {
+            id: 2,
+            name: 'Prime de vacances',
+            description: 'Prime versée avant les congés d\'été pour profiter pleinement de vos vacances',
+            amount: '500€ - 1000€',
+            frequency: 'Annuelle',
+            category: 'collective',
+            icon: '🏖️',
+            color: '#f59e0b',
+            tags: ['CDI', 'CDD']
+        },
+        {
+            id: 3,
+            name: 'Prime d\'objectifs',
+            description: 'Récompense vos performances individuelles et l\'atteinte de vos objectifs',
+            amount: 'Jusqu\'à 20%',
+            frequency: 'Trimestrielle',
+            category: 'performance',
+            icon: '🎯',
+            color: '#8b5cf6',
+            tags: ['Consultant', 'Commercial']
+        },
+        {
+            id: 4,
+            name: 'Intéressement',
+            description: 'Participation aux bénéfices de l\'entreprise',
+            amount: '5% - 15%',
+            frequency: 'Annuelle',
+            category: 'collective',
+            icon: '📈',
+            color: '#06b6d4',
+            tags: ['CDI', '+ 1 an']
+        },
+        {
+            id: 5,
+            name: 'Prime de cooptation',
+            description: 'Bonus pour le parrainage d\'un nouveau collaborateur',
+            amount: '1000€ - 3000€',
+            frequency: 'Ponctuelle',
+            category: 'exceptional',
+            icon: '🤝',
+            color: '#ec4899',
+            tags: ['Tous']
+        },
+        {
+            id: 6,
+            name: 'Tickets restaurant',
+            description: 'Participation aux frais de repas quotidiens',
+            amount: '9€ / jour',
+            frequency: 'Mensuelle',
+            category: 'benefits',
+            icon: '🍽️',
+            color: '#14b8a6',
+            tags: ['Tous']
+        },
+        {
+            id: 7,
+            name: 'Mutuelle premium',
+            description: 'Couverture santé complète pour vous et votre famille',
+            amount: '100% pris en charge',
+            frequency: 'Mensuelle',
+            category: 'benefits',
+            icon: '🩺',
+            color: '#ef4444',
+            tags: ['CDI', 'Famille']
+        },
+        {
+            id: 8,
+            name: 'Prime d\'ancienneté',
+            description: 'Récompense votre fidélité à l\'entreprise',
+            amount: '50€ / année',
+            frequency: 'Mensuelle',
+            category: 'collective',
+            icon: '⭐',
+            color: '#fbbf24',
+            tags: ['CDI', '+ 2 ans']
+        },
+        {
+            id: 9,
+            name: 'Transport',
+            description: 'Prise en charge des frais de transport domicile-travail',
+            amount: '50% - 100%',
+            frequency: 'Mensuelle',
+            category: 'benefits',
+            icon: '🚊',
+            color: '#22c55e',
+            tags: ['Tous']
+        },
+        {
+            id: 10,
+            name: 'Télétravail',
+            description: 'Indemnité pour les frais liés au télétravail',
+            amount: '50€ / mois',
+            frequency: 'Mensuelle',
+            category: 'benefits',
+            icon: '🏠',
+            color: '#3b82f6',
+            tags: ['CDI', 'Remote']
+        },
+        {
+            id: 11,
+            name: 'Prime exceptionnelle',
+            description: 'Récompense pour une performance ou un projet exceptionnel',
+            amount: 'Variable',
+            frequency: 'Ponctuelle',
+            category: 'exceptional',
+            icon: '🏆',
+            color: '#dc2626',
+            tags: ['Merit', 'Projet']
+        },
+        {
+            id: 12,
+            name: 'Formation',
+            description: 'Budget dédié à votre développement professionnel',
+            amount: '2000€ / an',
+            frequency: 'Annuelle',
+            category: 'benefits',
+            icon: '🎓',
+            color: '#7c3aed',
+            tags: ['CDI', 'CPF']
+        }
+    ];
+}
+
+// Afficher les primes
+function displayPrimes(filter = 'all') {
+    const grid = document.getElementById('primesGrid');
+    const isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;
+
+    let filteredPrimes = primesData;
+    if (filter !== 'all') {
+        filteredPrimes = primesData.filter(p => p.category === filter);
+    }
+
+    if (filteredPrimes.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; text-align: center; padding: 3rem;">
+                <div style="font-size: 3rem; margin-bottom: 1rem;">🎁</div>
+                <div style="color: rgba(255, 255, 255, 0.7);">
+                    Aucune prime dans cette catégorie
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    grid.innerHTML = filteredPrimes.map(prime => {
+        const gradient = `linear-gradient(135deg, ${prime.color}22, ${prime.color}44)`;
+        const tags = prime.tags ? (Array.isArray(prime.tags) ? prime.tags : prime.tags.split(',')) : [];
+
+        return `
+            <div class="prime-card" data-id="${prime.id}" data-category="${prime.category}">
+                ${isAdmin ? `
+                <div class="admin-actions">
+                    <button class="admin-action-btn" onclick="editPrime(${prime.id})" title="Modifier">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="admin-action-btn delete" onclick="deletePrime(${prime.id})" title="Supprimer">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+                ` : ''}
+
+                <div class="prime-icon" style="background: ${gradient};">
+                    <span>${prime.icon || '💰'}</span>
+                </div>
+
+                <h3 class="prime-title">${prime.name}</h3>
+                <p class="prime-description">${prime.description || ''}</p>
+
+                <div class="prime-amount">${prime.amount || 'Variable'}</div>
+                <div class="prime-frequency">${prime.frequency || ''}</div>
+
+                ${tags.length > 0 ? `
+                <div class="prime-tags">
+                    ${tags.map(tag => `<span class="prime-tag">${tag.trim()}</span>`).join('')}
+                </div>
+                ` : ''}
+            </div>
+        `;
+    }).join('');
+}
+
+// Filtrer les primes par catégorie
+function filterPrimes(category) {
+    currentFilter = category;
+
+    // Mettre à jour les boutons de filtre
+    document.querySelectorAll('.category-filter').forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.category === category) {
+            btn.classList.add('active');
+        }
+    });
+
+    displayPrimes(category);
+}
+
+<?php
+require_once __DIR__ . '/../helpers.php'; if ($isAdmin): ?>
+// Configuration du sélecteur d'icônes
+function setupIconPicker() {
+    const picker = document.getElementById('iconPicker');
+    if (!picker) return;
+
+    picker.innerHTML = availableIcons.map(icon => `
+        <div class="icon-option" data-icon="${icon}" onclick="selectIcon('${icon}')">
+            ${icon}
+        </div>
+    `).join('');
+}
+
+// Sélectionner une icône
+function selectIcon(icon) {
+    document.getElementById('primeIcon').value = icon;
+    document.querySelectorAll('.icon-option').forEach(opt => {
+        opt.classList.remove('selected');
+        if (opt.dataset.icon === icon) {
+            opt.classList.add('selected');
+        }
+    });
+}
+
+// Ouvrir le modal d'ajout
+function openAddPrimeModal() {
+    editingPrimeId = null;
+    document.getElementById('primeModalTitle').innerHTML = '<i class="bi bi-gift-fill" style="color: #00bfff;"></i> Ajouter une prime';
+    document.getElementById('primeForm').reset();
+    document.getElementById('primeIcon').value = '💰';
+    selectIcon('💰');
+    new bootstrap.Modal(document.getElementById('primeModal')).show();
+}
+
+// Éditer une prime
+function editPrime(id) {
+    const prime = primesData.find(p => p.id === id);
+    if (!prime) return;
+
+    editingPrimeId = id;
+    document.getElementById('primeModalTitle').innerHTML = '<i class="bi bi-gift-fill" style="color: #00bfff;"></i> Modifier la prime';
+
+    document.getElementById('primeId').value = prime.id;
+    document.getElementById('primeName').value = prime.name;
+    document.getElementById('primeDescription').value = prime.description || '';
+    document.getElementById('primeAmount').value = prime.amount || '';
+    document.getElementById('primeFrequency').value = prime.frequency || 'Annuelle';
+    document.getElementById('primeCategory').value = prime.category || 'collective';
+    document.getElementById('primeColor').value = prime.color || '#00bfff';
+    document.getElementById('primeIcon').value = prime.icon || '💰';
+
+    const tags = Array.isArray(prime.tags) ? prime.tags.join(', ') : (prime.tags || '');
+    document.getElementById('primeTags').value = tags;
+
+    selectIcon(prime.icon || '💰');
+
+    new bootstrap.Modal(document.getElementById('primeModal')).show();
+}
+
+// Sauvegarder une prime
+async function savePrime() {
+    const form = document.getElementById('primeForm');
+    const formData = new FormData(form);
+
+    const primeData = {
+        id: editingPrimeId || Date.now(),
+        name: formData.get('name'),
+        description: formData.get('description'),
+        amount: formData.get('amount'),
+        frequency: formData.get('frequency'),
+        category: formData.get('category'),
+        color: formData.get('color'),
+        icon: formData.get('icon'),
+        tags: formData.get('tags').split(',').map(t => t.trim()).filter(t => t)
+    };
+
+    try {
+        const endpoint = editingPrimeId ? '/api/primes/update' : '/api/primes/create';
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(primeData),
+            credentials: 'include'
+        });
+
+        if (response.ok) {
+            // Mettre à jour les données locales
+            if (editingPrimeId) {
+                const index = primesData.findIndex(p => p.id === editingPrimeId);
+                if (index !== -1) {
+                    primesData[index] = primeData;
+                }
+            } else {
+                primesData.push(primeData);
+            }
+
+            displayPrimes(currentFilter);
+            bootstrap.Modal.getInstance(document.getElementById('primeModal')).hide();
+            showNotification(editingPrimeId ? 'Prime modifiée avec succès' : 'Prime ajoutée avec succès', 'success');
+        }
+    } catch (error) {
+        // En cas d'erreur, sauvegarder localement
+        if (editingPrimeId) {
+            const index = primesData.findIndex(p => p.id === editingPrimeId);
+            if (index !== -1) {
+                primesData[index] = primeData;
+            }
+        } else {
+            primesData.push(primeData);
+        }
+
+        displayPrimes(currentFilter);
+        bootstrap.Modal.getInstance(document.getElementById('primeModal')).hide();
+        showNotification(editingPrimeId ? 'Prime modifiée' : 'Prime ajoutée', 'success');
+    }
+}
+
+// Supprimer une prime
+async function deletePrime(id) {
+    if (!await GlassNotification.showConfirm('Êtes-vous sûr de vouloir supprimer cette prime ?', 'Supprimer', 'Annuler')) {
+        return;
+    }
+
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/primes/delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({id}),
+            credentials: 'include'
+        });
+
+        if (response.ok) {
+            primesData = primesData.filter(p => p.id !== id);
+            displayPrimes(currentFilter);
+            showNotification('Prime supprimée avec succès', 'success');
+        }
+    } catch (error) {
+        // Supprimer localement en cas d'erreur
+        primesData = primesData.filter(p => p.id !== id);
+        displayPrimes(currentFilter);
+        showNotification('Prime supprimée', 'success');
+    }
+}
+<?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+
+// Export des primes (pour les admins)
+function exportPrimes() {
+    const dataStr = JSON.stringify(primesData, null, 2);
+    const blob = new Blob([dataStr], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `primes_helios_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+// Get the buffered content
+$content = ob_get_clean();
+
+// Include the layout template
+include __DIR__ . '/../Views/template-glassmorphism.phtml';
+?>

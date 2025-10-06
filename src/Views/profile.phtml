@@ -1,0 +1,1101 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Mon Profil - Helios ESN';
+$activePage = 'profile';
+$includeCharts = false;
+
+// Get profile data from API
+$profileData = null;
+$ch = curl_init('http://localhost:8000/api/profile/get');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_COOKIE, session_name() . '=' . session_id());
+$response = curl_exec($ch);
+curl_close($ch);
+
+if ($response) {
+    $result = json_decode($response, true);
+    if ($result && $result['success']) {
+        $profileData = $result['data'];
+    }
+}
+
+// Fallback to session data if API fails
+if (!$profileData) {
+    $profileData = [
+        'id' => $_SESSION['user_id'] ?? 1,
+        'first_name' => $_SESSION['first_name'] ?? '',
+        'last_name' => $_SESSION['last_name'] ?? '',
+        'email' => $_SESSION['email'] ?? '',
+        'phone' => $_SESSION['phone'] ?? '',
+        'position' => $_SESSION['position'] ?? 'Consultant',
+        'department' => $_SESSION['department'] ?? 'Technique',
+        'city' => $_SESSION['city'] ?? 'Paris',
+        'country' => $_SESSION['country'] ?? 'France',
+        'hire_date' => $_SESSION['created_at'] ?? date('Y-m-d'),
+        'contract_type' => $_SESSION['contract_type'] ?? 'CDI',
+        'tjm' => $_SESSION['tjm'] ?? 0,
+        'salary' => $_SESSION['salary'] ?? 0,
+        'status' => $_SESSION['status'] ?? 'active',
+        'avatar' => $_SESSION['avatar'] ?? null,
+        'bio' => $_SESSION['bio'] ?? '',
+        'linkedin' => $_SESSION['linkedin'] ?? '',
+        'github' => $_SESSION['github'] ?? '',
+        'skills' => [],
+        'languages' => [],
+        'certifications' => [],
+        'documents' => []
+    ];
+}
+
+// Module header configuration
+$moduleTitle = 'Mon Profil';
+$moduleIcon = 'bi-person-circle';
+$moduleActions = '
+    <button class="btn btn-glass" onclick="exportProfile()">
+        <i class="bi bi-download"></i> Exporter
+    </button>
+';
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+ob_start();
+?>
+
+<style>
+/* Profile Glassmorphism Design - Simplified & Modern */
+body {
+    background: linear-gradient(180deg,
+        #001f2b 0%,
+        #003047 38.2%,
+        #004566 61.8%,
+        rgba(0, 69, 102, 0.95) 100%
+    );
+    min-height: 100vh;
+    background-attachment: fixed;
+}
+
+/* Main Profile Container */
+.profile-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+}
+
+/* Profile Header Card */
+.profile-header-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 2.5rem;
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+}
+
+.profile-header-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+}
+
+/* Profile Avatar Section */
+.profile-header-content {
+    display: flex;
+    gap: 2rem;
+    align-items: center;
+}
+
+.profile-avatar-wrapper {
+    position: relative;
+}
+
+.profile-avatar {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 2.5rem;
+    font-weight: 600;
+    overflow: hidden;
+    border: 3px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    transition: transform 0.3s ease;
+}
+
+.profile-avatar:hover {
+    transform: scale(1.05);
+}
+
+.profile-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.avatar-upload-btn {
+    position: absolute;
+    bottom: 5px;
+    right: 5px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #00bfff, #0080ff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    color: white;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+.avatar-upload-btn:hover {
+    transform: scale(1.1);
+}
+
+/* Profile Info */
+.profile-header-info {
+    flex: 1;
+}
+
+.profile-name {
+    font-size: 2rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    margin-bottom: 0.5rem;
+    letter-spacing: -0.02em;
+}
+
+.profile-role {
+    font-size: 1.1rem;
+    color: rgba(255, 255, 255, 0.7);
+    margin-bottom: 1.5rem;
+}
+
+.profile-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1rem;
+}
+
+/* Editable Fields */
+.editable-field {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.editable-field:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.field-icon {
+    color: rgba(255, 255, 255, 0.5);
+    width: 20px;
+}
+
+.field-value {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.95rem;
+    cursor: pointer;
+    position: relative;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+.field-value:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.field-value.editing {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.field-input {
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.95);
+    font-size: inherit;
+    font-family: inherit;
+    width: 100%;
+    outline: none;
+}
+
+/* Stats Cards */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
+}
+
+.stat-card {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 16px;
+    padding: 1.25rem;
+    text-align: center;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    transition: all 0.3s ease;
+}
+
+.stat-card:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateY(-2px);
+}
+
+.stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    margin-bottom: 0.25rem;
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Content Cards */
+.content-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    gap: 1.5rem;
+}
+
+.content-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    padding: 1.75rem;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.content-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.content-card:hover::before {
+    opacity: 1;
+}
+
+.content-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+}
+
+.card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+.card-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.card-title i {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.card-action-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.7);
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.card-action-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* Skills & Languages */
+.tags-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.skill-tag, .language-tag {
+    padding: 0.5rem 1rem;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.875rem;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    position: relative;
+}
+
+.skill-tag:hover, .language-tag:hover {
+    background: rgba(255, 255, 255, 0.12);
+    transform: translateY(-2px);
+}
+
+.tag-remove {
+    margin-left: 0.5rem;
+    color: rgba(255, 255, 255, 0.5);
+    cursor: pointer;
+}
+
+.tag-remove:hover {
+    color: #ef4444;
+}
+
+.add-tag-btn {
+    padding: 0.5rem 1rem;
+    border-radius: 24px;
+    background: transparent;
+    border: 2px dashed rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.add-tag-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* Certifications */
+.cert-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.cert-item {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: all 0.3s ease;
+}
+
+.cert-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateX(4px);
+}
+
+.cert-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #fa709a, #fee140);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+}
+
+.cert-info {
+    flex: 1;
+}
+
+.cert-name {
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    font-size: 0.95rem;
+}
+
+.cert-details {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.6);
+    margin-top: 0.25rem;
+}
+
+/* Documents */
+.doc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+}
+
+.doc-item {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    padding: 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.doc-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateY(-4px);
+}
+
+.doc-icon {
+    font-size: 2rem;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.5rem;
+}
+
+.doc-name {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* Settings */
+.setting-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    transition: all 0.2s ease;
+}
+
+.setting-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.setting-info {
+    flex: 1;
+}
+
+.setting-label {
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.95);
+    margin-bottom: 0.25rem;
+}
+
+.setting-description {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* Switch */
+.switch {
+    position: relative;
+    width: 48px;
+    height: 24px;
+}
+
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.2);
+    transition: 0.3s;
+    border-radius: 24px;
+}
+
+.slider:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background: white;
+    transition: 0.3s;
+    border-radius: 50%;
+}
+
+input:checked + .slider {
+    background: linear-gradient(135deg, #00bfff, #0080ff);
+}
+
+input:checked + .slider:before {
+    transform: translateX(24px);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .profile-header-content {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .content-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-in {
+    animation: fadeIn 0.5s ease-out;
+}
+</style>
+
+<div class="profile-container">
+    <!-- Profile Header -->
+    <div class="profile-header-card animate-in">
+        <div class="profile-header-content">
+            <div class="profile-avatar-wrapper">
+                <div class="profile-avatar" onclick="document.getElementById('avatarInput').click()">
+                    <?php
+require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['avatar'])): ?>
+                        <img src="<?= htmlspecialchars($profileData['avatar']) ?>" alt="Avatar">
+                    <?php
+require_once __DIR__ . '/../helpers.php'; else: ?>
+                        <?= strtoupper(substr($profileData['first_name'], 0, 1) . substr($profileData['last_name'], 0, 1)) ?>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+                </div>
+                <div class="avatar-upload-btn" onclick="document.getElementById('avatarInput').click()">
+                    <i class="bi bi-camera"></i>
+                </div>
+                <input type="file" id="avatarInput" accept="image/*" style="display: none;" onchange="uploadAvatar(this)">
+            </div>
+
+            <div class="profile-header-info">
+                <h1 class="profile-name">
+                    <span class="editable" data-field="first_name"><?= htmlspecialchars($profileData['first_name']) ?></span>
+                    <span class="editable" data-field="last_name"><?= htmlspecialchars($profileData['last_name']) ?></span>
+                </h1>
+                <div class="profile-role">
+                    <span class="editable" data-field="position"><?= htmlspecialchars($profileData['position']) ?></span> •
+                    <span class="editable" data-field="department"><?= htmlspecialchars($profileData['department']) ?></span>
+                </div>
+
+                <div class="profile-meta-grid">
+                    <div class="editable-field">
+                        <i class="bi bi-envelope field-icon"></i>
+                        <span class="field-value editable" data-field="email"><?= htmlspecialchars($profileData['email']) ?></span>
+                    </div>
+                    <div class="editable-field">
+                        <i class="bi bi-telephone field-icon"></i>
+                        <span class="field-value editable" data-field="phone"><?= htmlspecialchars($profileData['phone'] ?: 'Ajouter un téléphone') ?></span>
+                    </div>
+                    <div class="editable-field">
+                        <i class="bi bi-geo-alt field-icon"></i>
+                        <span class="field-value editable" data-field="city"><?= htmlspecialchars($profileData['city'] ?: 'Ajouter une ville') ?></span>
+                    </div>
+                    <div class="editable-field">
+                        <i class="bi bi-linkedin field-icon"></i>
+                        <span class="field-value editable" data-field="linkedin"><?= htmlspecialchars($profileData['linkedin'] ?: 'Ajouter LinkedIn') ?></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value"><?= number_format($profileData['tjm'] ?? 0) ?>€</div>
+                <div class="stat-label">TJM</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">
+                    <?php
+require_once __DIR__ . '/../helpers.php';
+                    $hireDate = new DateTime($profileData['hire_date'] ?? 'now');
+                    $now = new DateTime();
+                    echo $hireDate->diff($now)->y;
+                    ?> ans
+                </div>
+                <div class="stat-label">Ancienneté</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value"><?= count($profileData['skills'] ?? []) ?></div>
+                <div class="stat-label">Compétences</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value"><?= count($profileData['certifications'] ?? []) ?></div>
+                <div class="stat-label">Certifications</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Content Grid -->
+    <div class="content-grid">
+        <!-- Skills Card -->
+        <div class="content-card animate-in" style="animation-delay: 0.1s">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="bi bi-code-slash"></i> Compétences
+                </h3>
+            </div>
+            <div class="tags-container" id="skillsContainer">
+                <?php
+require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['skills'])): ?>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; foreach ($profileData['skills'] as $skill): ?>
+                        <span class="skill-tag">
+                            <?= htmlspecialchars($skill['skill_name']) ?>
+                            <span class="tag-remove" onclick="removeSkill('<?= htmlspecialchars($skill['skill_name']) ?>')">×</span>
+                        </span>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; endforeach; ?>
+                <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+                <button class="add-tag-btn" onclick="addSkill()">
+                    <i class="bi bi-plus"></i> Ajouter
+                </button>
+            </div>
+        </div>
+
+        <!-- Languages Card -->
+        <div class="content-card animate-in" style="animation-delay: 0.2s">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="bi bi-translate"></i> Langues
+                </h3>
+            </div>
+            <div class="tags-container" id="languagesContainer">
+                <?php
+require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['languages'])): ?>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; foreach ($profileData['languages'] as $language): ?>
+                        <span class="language-tag">
+                            <?= htmlspecialchars($language['language']) ?> (<?= htmlspecialchars($language['level']) ?>)
+                            <span class="tag-remove" onclick="removeLanguage('<?= htmlspecialchars($language['language']) ?>')">×</span>
+                        </span>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; endforeach; ?>
+                <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+                <button class="add-tag-btn" onclick="addLanguage()">
+                    <i class="bi bi-plus"></i> Ajouter
+                </button>
+            </div>
+        </div>
+
+        <!-- Certifications Card -->
+        <div class="content-card animate-in" style="animation-delay: 0.3s">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="bi bi-award"></i> Certifications
+                </h3>
+                <button class="card-action-btn" onclick="addCertification()">
+                    <i class="bi bi-plus"></i> Ajouter
+                </button>
+            </div>
+            <div class="cert-list">
+                <?php
+require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['certifications'])): ?>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; foreach ($profileData['certifications'] as $cert): ?>
+                        <div class="cert-item">
+                            <div class="cert-icon">
+                                <i class="bi bi-patch-check"></i>
+                            </div>
+                            <div class="cert-info">
+                                <div class="cert-name"><?= htmlspecialchars($cert['name']) ?></div>
+                                <div class="cert-details">
+                                    <?= htmlspecialchars($cert['issuer'] ?? '') ?> •
+                                    <?= date('M Y', strtotime($cert['obtained_date'])) ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php
+require_once __DIR__ . '/../helpers.php'; endforeach; ?>
+                <?php
+require_once __DIR__ . '/../helpers.php'; else: ?>
+                    <p style="color: rgba(255, 255, 255, 0.5); text-align: center;">Aucune certification</p>
+                <?php
+require_once __DIR__ . '/../helpers.php'; endif; ?>
+            </div>
+        </div>
+
+        <!-- Documents Card -->
+        <div class="content-card animate-in" style="animation-delay: 0.4s">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="bi bi-folder"></i> Documents
+                </h3>
+                <button class="card-action-btn" onclick="uploadDocument()">
+                    <i class="bi bi-upload"></i> Upload
+                </button>
+            </div>
+            <div class="doc-grid">
+                <div class="doc-item">
+                    <div class="doc-icon"><i class="bi bi-file-person"></i></div>
+                    <div class="doc-name">CV</div>
+                </div>
+                <div class="doc-item">
+                    <div class="doc-icon"><i class="bi bi-file-text"></i></div>
+                    <div class="doc-name">Contrats</div>
+                </div>
+                <div class="doc-item">
+                    <div class="doc-icon"><i class="bi bi-cash-stack"></i></div>
+                    <div class="doc-name">Fiches de paie</div>
+                </div>
+                <div class="doc-item">
+                    <div class="doc-icon"><i class="bi bi-award"></i></div>
+                    <div class="doc-name">Certificats</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Card -->
+        <div class="content-card animate-in" style="animation-delay: 0.5s">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="bi bi-gear"></i> Paramètres
+                </h3>
+            </div>
+            <div class="settings-list">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <div class="setting-label">Notifications email</div>
+                        <div class="setting-description">Recevoir les notifications par email</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="emailNotifications" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <div class="setting-label">Rappels CRA</div>
+                        <div class="setting-description">Rappel hebdomadaire pour les CRA</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="craReminders" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+            <button class="card-action-btn" style="width: 100%; margin-top: 1rem;" onclick="changePassword()">
+                <i class="bi bi-key"></i> Changer le mot de passe
+            </button>
+        </div>
+
+        <!-- Bio Card -->
+        <div class="content-card animate-in" style="animation-delay: 0.6s">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="bi bi-card-text"></i> À propos
+                </h3>
+            </div>
+            <div class="field-value editable" data-field="bio" style="min-height: 100px; padding: 1rem; background: rgba(255, 255, 255, 0.05); border-radius: 12px;">
+                <?= htmlspecialchars($profileData['bio'] ?: 'Cliquez pour ajouter une bio...') ?>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Inline editing functionality
+document.addEventListener('DOMContentLoaded', function() {
+    // Setup inline editing for all editable fields
+    document.querySelectorAll('.editable').forEach(field => {
+        field.addEventListener('click', function() {
+            startEditing(this);
+        });
+    });
+
+    // Setup notification switches
+    document.querySelectorAll('.switch input').forEach(toggle => {
+        toggle.addEventListener('change', function() {
+            updateNotificationSettings();
+        });
+    });
+});
+
+// Start editing a field
+function startEditing(element) {
+    if (element.classList.contains('editing')) return;
+
+    const originalValue = element.textContent.trim();
+    const fieldName = element.dataset.field;
+
+    element.classList.add('editing');
+    element.innerHTML = `<input type="text" class="field-input" value="${originalValue}" data-field="${fieldName}">`;
+
+    const input = element.querySelector('.field-input');
+    input.focus();
+    input.select();
+
+    // Save on Enter or blur
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            saveField(element, this.value, originalValue);
+        } else if (e.key === 'Escape') {
+            cancelEditing(element, originalValue);
+        }
+    });
+
+    input.addEventListener('blur', function() {
+        saveField(element, this.value, originalValue);
+    });
+}
+
+// Save field
+function saveField(element, newValue, originalValue) {
+    const fieldName = element.dataset.field;
+
+    if (newValue === originalValue) {
+        element.classList.remove('editing');
+        element.textContent = originalValue;
+        return;
+    }
+
+    // Call API to update field
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/update', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `field=${fieldName}&value=${encodeURIComponent(newValue)}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            element.classList.remove('editing');
+            element.textContent = newValue;
+            showNotification('Mis à jour', 'success');
+        } else {
+            cancelEditing(element, originalValue);
+            showNotification('Erreur lors de la mise à jour', 'error');
+        }
+    })
+    .catch(error => {
+        cancelEditing(element, originalValue);
+        showNotification('Erreur de connexion', 'error');
+    });
+}
+
+// Cancel editing
+function cancelEditing(element, originalValue) {
+    element.classList.remove('editing');
+    element.textContent = originalValue;
+}
+
+// Upload avatar
+function uploadAvatar(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('photo', file);
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/uploadPhoto', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            showNotification('Erreur lors de l\'upload', 'error');
+        }
+    });
+}
+
+// Add skill
+async function addSkill() {
+    const skill = await GlassNotification.showPrompt('Nom de la compétence :', '');
+    if (!skill) return;
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/addSkill', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `skill=${encodeURIComponent(skill)}&level=50`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        }
+    });
+}
+
+// Remove skill
+async function removeSkill(skill) {
+    const confirmed = await GlassNotification.showConfirm('Supprimer cette compétence ?', 'Supprimer', 'Annuler');
+    if (!confirmed) return;
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/removeSkill', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `skill=${encodeURIComponent(skill)}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        }
+    });
+}
+
+// Add language
+async function addLanguage() {
+    const language = await GlassNotification.showPrompt('Nom de la langue :', '');
+    if (!language) return;
+
+    const level = await GlassNotification.showPrompt('Niveau (A1, A2, B1, B2, C1, C2) :', 'B1');
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/addLanguage', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `language=${encodeURIComponent(language)}&level=${encodeURIComponent(level)}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        }
+    });
+}
+
+// Add certification
+async function addCertification() {
+    const name = await GlassNotification.showPrompt('Nom de la certification :', '');
+    if (!name) return;
+
+    const issuer = await GlassNotification.showPrompt('Organisme :', '');
+    const date = await GlassNotification.showPrompt('Date d\'obtention (YYYY-MM-DD) :', new Date().toISOString().split('T')[0]);
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/addCertification', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `name=${encodeURIComponent(name)}&issuer=${encodeURIComponent(issuer)}&obtained_date=${date}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        }
+    });
+}
+
+// Upload document
+function uploadDocument() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,.doc,.docx,.jpg,.png';
+    input.onchange = function() {
+        const file = this.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('document', file);
+        formData.append('type', 'other');
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/uploadDocument', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('Document uploadé', 'success');
+                location.reload();
+            }
+        });
+    };
+    input.click();
+}
+
+// Change password
+function changePassword() {
+    window.location.href = '#password-modal';
+    // Implement password change modal
+}
+
+// Export profile
+function exportProfile() {
+    window.location.href = config.basePath + '/api/profile/exportData';
+}
+
+// Update notification settings
+function updateNotificationSettings() {
+    const settings = {
+        email_notifications: document.getElementById('emailNotifications').checked ? '1' : '0',
+        cra_reminders: document.getElementById('craReminders').checked ? '1' : '0'
+    };
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/updateNotifications', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: new URLSearchParams(settings)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Paramètres mis à jour', 'success');
+        }
+    });
+}
+
+// Show notification
+function showNotification(message, type = 'info') {
+    // Implement toast notification
+    console.log(`[${type}] ${message}`);
+}
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

@@ -1,0 +1,25 @@
+option batch on
+option confirm off
+open sftp://flyitta:HelloSwiss2025@ssh.cluster031.hosting.ovh.net/ -hostkey=*
+
+cd /home/flyitta/www/internal/tools/helios/src
+
+# Upload du script de migration SQL
+put "C:\Users\tarik\Desktop\Helios\database\migrations\migrate_tjm_unification.sql" "/tmp/"
+
+# Upload du script PHP d'exécution
+put "C:\Users\tarik\Desktop\Helios\database\migrations\run_migration.php" "/tmp/"
+
+# Exécuter la migration
+call /usr/local/php8.2/bin/php /tmp/run_migration.php > /tmp/migration_result.log 2>&1
+
+# Récupérer le résultat
+get /tmp/migration_result.log "C:\Users\tarik\Desktop\Helios\deploy\migration_result.log"
+
+# Nettoyer
+call rm /tmp/migrate_tjm_unification.sql
+call rm /tmp/run_migration.php
+call rm /tmp/migration_result.log
+
+close
+exit

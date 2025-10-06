@@ -1,0 +1,1262 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+// Charger les helpers si pas déjà fait
+if (!function_exists('page_url')) {
+    require_once __DIR__ . '/../helpers.php';
+}
+
+// Déterminer le rôle de l'utilisateur
+$isAdmin = isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'admin';
+$userId = $_SESSION['user_id'] ?? 0;
+$userName = $_SESSION['user_name'] ?? 'Utilisateur';
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Helios ESN</title>
+    <link href="<?= asset_url('css/bootstrap.min.css') ?>" rel="stylesheet">
+    <link href="<?= asset_url('css/bootstrap-icons.min.css') ?>" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?php echo asset_url('css/glassmorphism.css'); ?>">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="<?php echo asset_url('js/app-config.js'); ?>"></script>
+
+    <style>
+        /* Dashboard Premium Glassmorphism Design */
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        /* Override pour assurer la visibilité du texte */
+        body {
+            background: linear-gradient(180deg,
+                #001f2b 0%,
+                #003047 38.2%,
+                #004566 61.8%,
+                rgba(0, 69, 102, 0.95) 100%
+            );
+            min-height: 100vh;
+            background-attachment: fixed;
+        }
+
+        /* KPI Cards élégantes */
+        .kpi-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 1.75rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--accent), var(--accent-alt));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .kpi-card:hover::before {
+            opacity: 1;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-8px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .kpi-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .kpi-value {
+            font-size: 2.25rem;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        .kpi-label {
+            font-size: 0.875rem;
+            color: rgba(255, 255, 255, 0.6);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .kpi-trend {
+            position: absolute;
+            top: 1.75rem;
+            right: 1.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.375rem 0.75rem;
+            border-radius: 100px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .kpi-trend.positive {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+
+        .kpi-trend.negative {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+
+        /* Chart Cards - Same design as KPIs */
+        .chart-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 2rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .chart-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .chart-card:hover::before {
+            opacity: 1;
+        }
+
+        .chart-card:hover {
+            transform: translateY(-8px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+
+        .chart-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.95);
+            margin: 0;
+        }
+
+        .chart-subtitle {
+            font-size: 0.875rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-top: 0.25rem;
+        }
+
+        .chart-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .chart-action-btn {
+            padding: 0.5rem;
+            border-radius: 10px;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            background: rgba(255, 255, 255, 0.5);
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .chart-action-btn:hover {
+            background: white;
+            color: var(--text-primary);
+            transform: scale(1.05);
+        }
+
+        /* Tables Premium */
+        .table-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 1.5rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .table-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .table-card:hover::before {
+            opacity: 1;
+        }
+
+        .table-card:hover {
+            transform: translateY(-8px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .table-premium {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+
+        .table-premium thead th {
+            background: rgba(255, 255, 255, 0.05);
+            color: rgba(255, 255, 255, 0.6);
+            font-weight: 600;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .table-premium tbody td {
+            padding: 1rem;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.925rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .table-premium tbody tr {
+            transition: all 0.2s;
+        }
+
+        .table-premium tbody tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        /* Avatar small */
+        .avatar-xs {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            object-fit: cover;
+        }
+
+        /* Badge Premium */
+        .badge-premium {
+            padding: 0.375rem 0.875rem;
+            border-radius: 100px;
+            font-weight: 600;
+            font-size: 0.75rem;
+            letter-spacing: 0.025em;
+        }
+
+        .badge-success-soft {
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
+        }
+
+        .badge-warning-soft {
+            background: rgba(245, 158, 11, 0.1);
+            color: #f59e0b;
+        }
+
+        .badge-danger-soft {
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+
+        /* Content spacing */
+        .content-area {
+            padding: 2rem;
+        }
+
+        /* Animations */
+        @keyframes fadeInScale {
+            from {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .animate-in {
+            animation: fadeInScale 0.5s ease-out forwards;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .kpi-value {
+                font-size: 1.875rem;
+            }
+
+            .content-area {
+                padding: 1rem;
+            }
+
+            .kpi-card {
+                padding: 1.25rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <?php include __DIR__ . '/components/sidebar.phtml'; ?>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+
+        <!-- Content Area -->
+        <div class="content-area">
+            <?php
+            // Module Header
+            $moduleTitle = 'Tableau de Bord';
+            $moduleIcon = 'bi-speedometer2';
+            $moduleActions = '
+                <button class="btn btn-primary-glass" onclick="location.reload()">
+                    <i class="bi bi-arrow-clockwise"></i> Actualiser
+                </button>
+                <button class="btn btn-glass" onclick="exportDashboard()">
+                    <i class="bi bi-download"></i> Exporter
+                </button>
+            ';
+            include __DIR__ . '/../Components/module-header.php';
+            ?>
+            <?php if ($isAdmin): ?>
+            <!-- KPIs Admin -->
+            <div class="row g-4 mb-4">
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                            <i class="bi bi-currency-euro"></i>
+                        </div>
+                        <div class="kpi-value" id="ca-mensuel">0€</div>
+                        <div class="kpi-label">Chiffre d'Affaires</div>
+                        <div class="kpi-trend positive" id="ca-trend">
+                            <i class="bi bi-arrow-up-short"></i>
+                            <span>+0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                            <i class="bi bi-people-fill"></i>
+                        </div>
+                        <div class="kpi-value" id="consultants-actifs">0</div>
+                        <div class="kpi-label">Consultants Actifs</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-check-circle"></i>
+                            <span>En mission</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                            <i class="bi bi-graph-up-arrow"></i>
+                        </div>
+                        <div class="kpi-value" id="tjm-moyen">0€</div>
+                        <div class="kpi-label">TJM Moyen</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-trophy"></i>
+                            <span>Optimal</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                            <i class="bi bi-percent"></i>
+                        </div>
+                        <div class="kpi-value"><span id="taux-occupation">0</span>%</div>
+                        <div class="kpi-label">Taux d'Occupation</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-lightning"></i>
+                            <span>Performance</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <?php else: ?>
+            <!-- KPIs Salarié -->
+            <div class="row g-4 mb-4">
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                            <i class="bi bi-calendar-check"></i>
+                        </div>
+                        <div class="kpi-value" id="conges-restants">25</div>
+                        <div class="kpi-label">Congés Restants</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-sun"></i>
+                            <span>jours</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                            <i class="bi bi-wallet2"></i>
+                        </div>
+                        <div class="kpi-value" id="mon-salaire">--</div>
+                        <div class="kpi-label">Mon Salaire</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-currency-euro"></i>
+                            <span>net/mois</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                            <i class="bi bi-award"></i>
+                        </div>
+                        <div class="kpi-value" id="mes-certifications">0</div>
+                        <div class="kpi-label">Certifications</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-patch-check"></i>
+                            <span>obtenues</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                            <i class="bi bi-clock-history"></i>
+                        </div>
+                        <div class="kpi-value" id="anciennete">--</div>
+                        <div class="kpi-label">Ancienneté</div>
+                        <div class="kpi-trend positive">
+                            <i class="bi bi-building"></i>
+                            <span>chez Helios</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($isAdmin): ?>
+            <!-- Charts Row (Admin only) -->
+            <div class="row g-4 mb-4">
+                <div class="col-lg-8">
+                    <div class="chart-card animate-in" style="animation-delay: 0.5s">
+                        <div class="chart-header">
+                            <div>
+                                <h5 class="chart-title">Évolution du Chiffre d'Affaires</h5>
+                                <p class="chart-subtitle">Progression mensuelle sur 12 mois</p>
+                            </div>
+                            <div class="chart-actions">
+                                <button class="chart-action-btn">
+                                    <i class="bi bi-download"></i>
+                                </button>
+                                <button class="chart-action-btn">
+                                    <i class="bi bi-fullscreen"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div style="position: relative; height: 320px;">
+                            <canvas id="caChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="chart-card animate-in" style="animation-delay: 0.6s">
+                        <div class="chart-header">
+                            <div>
+                                <h5 class="chart-title">Répartition Clients</h5>
+                                <p class="chart-subtitle">Distribution des consultants</p>
+                            </div>
+                        </div>
+                        <div style="position: relative; height: 320px;">
+                            <canvas id="clientChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tables Premium Row (Admin only) -->
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="table-card animate-in" style="animation-delay: 0.7s">
+                        <div class="chart-header mb-4">
+                            <div>
+                                <h5 class="chart-title">Top Consultants</h5>
+                                <p class="chart-subtitle">Les plus rentables ce mois</p>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table-premium">
+                                <thead>
+                                    <tr>
+                                        <th>Consultant</th>
+                                        <th>Client</th>
+                                        <th>Salaire</th>
+                                        <th>TJM</th>
+                                        <th>Marge Mensuelle</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="top-consultants-table">
+                                    <tr>
+                                        <td colspan="5" class="text-center py-4">
+                                            <div class="spinner-border spinner-border-sm text-primary" role="status">
+                                                <span class="visually-hidden">Chargement...</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="table-card animate-in" style="animation-delay: 0.8s">
+                        <div class="chart-header mb-4">
+                            <div>
+                                <h5 class="chart-title">Consultants Disponibles</h5>
+                                <p class="chart-subtitle">En attente d'affectation</p>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table-premium">
+                                <thead>
+                                    <tr>
+                                        <th>Consultant</th>
+                                        <th>Statut</th>
+                                        <th>Jours</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="intercontrats-table">
+                                    <tr>
+                                        <td colspan="4" class="text-center py-4">
+                                            <div class="spinner-border spinner-border-sm text-primary" role="status">
+                                                <span class="visually-hidden">Chargement...</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <?php if (!$isAdmin): ?>
+            <!-- Modules d'accès pour salariés -->
+            <div class="row g-4 mt-4">
+                <div class="col-12">
+                    <h4 style="color: rgba(255, 255, 255, 0.9); margin-bottom: 1.5rem;">
+                        <i class="bi bi-grid-3x3-gap me-2"></i>Mes Modules
+                    </h4>
+                </div>
+
+                <!-- Module Profil -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/profile" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                                <i class="bi bi-person-circle"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Mon Profil</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Gérer mes informations</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module Documents -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/documents" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                                <i class="bi bi-file-earmark-text"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Mes Documents</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Fiches de paie, contrats</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module Congés -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/leaves" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                                <i class="bi bi-calendar-event"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Mes Congés</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Demandes et solde</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module Formations -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/formations" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                                <i class="bi bi-mortarboard"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Formations</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Catalogue et inscriptions</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module CRA -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/cra" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #ffa726, #fb8c00);">
+                                <i class="bi bi-calendar3"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Mon CRA</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Saisie des temps</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module Chat -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/chat" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #00bfff, #0080ff);">
+                                <i class="bi bi-chat-dots"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Messagerie</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Chat d'équipe</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module Support -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/support" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #8e44ad, #9b59b6);">
+                                <i class="bi bi-headset"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Support</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Aide et assistance</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Module Blog -->
+                <div class="col-xl-3 col-lg-4 col-md-6">
+                    <a href="<?= $BASE_URL ?>/blog" class="text-decoration-none">
+                        <div class="kpi-card" style="cursor: pointer; text-align: center;">
+                            <div class="kpi-icon mx-auto" style="background: linear-gradient(135deg, #16a085, #27ae60);">
+                                <i class="bi bi-newspaper"></i>
+                            </div>
+                            <h5 style="color: rgba(255, 255, 255, 0.9);">Actualités</h5>
+                            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.875rem;">Blog de l'entreprise</p>
+                        </div>
+                    </a>
+                </div>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="<?= asset_url('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+    <script>
+        // Configuration API
+        const API_BASE = '/api/dashboard';
+
+        // Format currency
+        function formatCurrency(amount) {
+            return new Intl.NumberFormat('fr-FR', {
+                style: 'currency',
+                currency: 'EUR',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            }).format(amount);
+        }
+
+        // Déterminer le rôle de l'utilisateur
+        const isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;
+
+        // Load KPIs
+        async function loadKPIs() {
+            if (isAdmin) {
+                // Charger les KPIs admin
+                try {
+                    const response = await fetch(`${API_BASE}/kpis`);
+                    const data = await response.json();
+
+                    if (data.success) {
+                        const kpis = data.data;
+
+                        // Animate value changes
+                        animateValue('ca-mensuel', kpis.ca_mensuel, true);
+                        animateValue('consultants-actifs', kpis.consultants_actifs);
+                        animateValue('tjm-moyen', kpis.tjm_moyen, true);
+                        animateValue('taux-occupation', kpis.taux_occupation);
+
+                        // Update CA trend
+                        const trend = document.getElementById('ca-trend');
+                        if (kpis.evolution_ca >= 0) {
+                            trend.classList.add('positive');
+                            trend.classList.remove('negative');
+                            trend.innerHTML = `<i class="bi bi-arrow-up-short"></i> +${kpis.evolution_ca}%`;
+                        } else {
+                            trend.classList.add('negative');
+                            trend.classList.remove('positive');
+                            trend.innerHTML = `<i class="bi bi-arrow-down-short"></i> ${kpis.evolution_ca}%`;
+                        }
+                    }
+                } catch (error) {
+                    console.error('Erreur KPIs admin:', error);
+                }
+            } else {
+                // Charger les KPIs employé
+                await loadEmployeeKPIs();
+            }
+        }
+
+        // Load Employee KPIs
+        async function loadEmployeeKPIs() {
+            try {
+                // Charger toutes les infos de l'utilisateur actuel
+                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/myInfo')
+                    .then(r => r.json())
+                    .then(data => {
+                        console.log('User info:', data); // Debug
+                        if (data.success && data.user) {
+                            // Afficher le salaire
+                            if (data.user.salary) {
+                                const salary = parseFloat(data.user.salary);
+                                document.getElementById('mon-salaire').textContent = formatCurrency(salary);
+                            } else {
+                                document.getElementById('mon-salaire').textContent = '--';
+                            }
+
+                            // Si on a des infos sur les congés
+                            if (data.user.leave_balance !== undefined) {
+                                document.getElementById('conges-restants').textContent = data.user.leave_balance;
+                            }
+
+                            // Calculer l'ancienneté
+                            let hireDate = data.user.hire_date || data.user.created_at;
+                            if (hireDate) {
+                                const startDate = new Date(hireDate);
+                                const now = new Date();
+
+                                let years = now.getFullYear() - startDate.getFullYear();
+                                let months = now.getMonth() - startDate.getMonth();
+
+                                if (months < 0) {
+                                    years--;
+                                    months += 12;
+                                }
+
+                                let ancienneteText = '';
+                                if (years > 0) {
+                                    ancienneteText = years + ' an' + (years > 1 ? 's' : '');
+                                    if (months > 0) {
+                                        ancienneteText += ' ' + months + ' mois';
+                                    }
+                                } else if (months > 0) {
+                                    ancienneteText = months + ' mois';
+                                } else {
+                                    // Calculer les jours
+                                    const days = Math.floor((now - startDate) / (1000 * 60 * 60 * 24));
+                                    ancienneteText = days + ' jour' + (days > 1 ? 's' : '');
+                                }
+
+                                document.getElementById('anciennete').textContent = ancienneteText;
+                            } else {
+                                document.getElementById('anciennete').textContent = 'Nouveau';
+                            }
+                        }
+                    })
+                    .catch(err => {
+                        console.error('Erreur chargement infos user:', err);
+                        document.getElementById('mon-salaire').textContent = '--';
+                        document.getElementById('anciennete').textContent = '--';
+                    });
+
+                // Charger les congés restants (API séparée si elle existe)
+                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/leaves/balance')
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success && data.balance !== undefined) {
+                            document.getElementById('conges-restants').textContent = data.balance;
+                        }
+                    })
+                    .catch(() => {
+                        // Valeur par défaut si l'API n'existe pas
+                        document.getElementById('conges-restants').textContent = '25';
+                    });
+
+                // Charger les certifications
+                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/formations/user-certifications')
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success && data.count !== undefined) {
+                            document.getElementById('mes-certifications').textContent = data.count;
+                        }
+                    })
+                    .catch(() => {
+                        // Valeur par défaut
+                        document.getElementById('mes-certifications').textContent = '0';
+                    });
+
+            } catch (error) {
+                console.error('Erreur KPIs employé:', error);
+            }
+        }
+
+        // Animate number changes
+        function animateValue(id, value, isCurrency = false) {
+            const element = document.getElementById(id);
+            const current = parseInt(element.textContent.replace(/[^0-9]/g, '')) || 0;
+            const increment = (value - current) / 20;
+            let step = 0;
+
+            const timer = setInterval(() => {
+                step++;
+                const newValue = Math.round(current + increment * step);
+                element.textContent = isCurrency ? formatCurrency(newValue) : newValue;
+
+                if (step >= 20) {
+                    element.textContent = isCurrency ? formatCurrency(value) : value;
+                    clearInterval(timer);
+                }
+            }, 30);
+        }
+
+        // Load top consultants avec calcul des charges par pays
+        async function loadTopConsultants() {
+            try {
+                const response = await fetch(`${API_BASE}/top-rentables`);
+                const data = await response.json();
+                const tbody = document.getElementById('top-consultants-table');
+
+                if (data.success && data.data.length > 0) {
+                    // Calculer les marges avec les charges par pays (base 18 jours)
+                    const consultantsWithMargin = data.data.map(consultant => {
+                        const tjm = parseFloat(consultant.tjm || 0);
+                        const salaire = parseFloat(consultant.salaire || 0);
+                        const isFrance = consultant.country === 'France';
+
+                        // Charges patronales : France ~45%, Suisse ~20%
+                        const chargesRate = isFrance ? 1.45 : 1.20;
+                        const coutJournalier = (salaire * chargesRate) / 18; // Base 18 jours
+                        const margeBrute = tjm - coutJournalier;
+                        const margePercent = tjm > 0 ? (margeBrute / tjm * 100) : 0;
+
+                        return {
+                            ...consultant,
+                            margeBrute,
+                            margePercent,
+                            coutJournalier,
+                            isFrance
+                        };
+                    }).sort((a, b) => b.margeBrute - a.margeBrute); // Trier par marge décroissante
+
+                    tbody.innerHTML = consultantsWithMargin.slice(0, 5).map((consultant, index) => {
+                        // Calcul marge mensuelle (base 18 jours)
+                        const margeMensuelle = consultant.margeBrute * 18;
+
+                        return `
+                        <tr style="animation: fadeInScale 0.3s ease-out ${index * 0.1}s forwards; opacity: 0;">
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(consultant.first_name + ' ' + consultant.last_name)}&background=667eea&color=fff"
+                                         alt="Avatar" class="avatar-xs me-3">
+                                    <div>
+                                        <div class="fw-semibold">
+                                            ${consultant.isFrance ? '🇫🇷' : '🇨🇭'} ${consultant.first_name} ${consultant.last_name}
+                                        </div>
+                                        <small class="text-muted">${consultant.poste || 'Consultant'}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="fw-medium">${consultant.client || '-'}</span>
+                            </td>
+                            <td>
+                                <span class="fw-semibold">${formatCurrency(consultant.salaire)}</span>
+                                <br><small class="text-muted">${consultant.isFrance ? 'FR: 45%' : 'CH: 20%'} charges</small>
+                            </td>
+                            <td>
+                                <span class="fw-semibold">${formatCurrency(consultant.tjm)}</span>
+                                <br><small class="text-muted">Coût: ${formatCurrency(consultant.coutJournalier)}/j</small>
+                            </td>
+                            <td>
+                                <span class="badge badge-premium ${consultant.margePercent > 50 ? 'badge-success-soft' : consultant.margePercent > 30 ? 'badge-warning-soft' : 'badge-danger-soft'}">
+                                    ${formatCurrency(margeMensuelle)}
+                                    <br><small>${consultant.margePercent.toFixed(1)}%</small>
+                                </span>
+                            </td>
+                        </tr>
+                        `;
+                    }).join('');
+                } else {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                <i class="bi bi-inbox" style="font-size: 2rem;"></i>
+                                <p class="mt-2">Aucune donnée disponible</p>
+                            </td>
+                        </tr>`;
+                }
+            } catch (error) {
+                console.error('Erreur consultants:', error);
+            }
+        }
+
+        // Load intercontrats
+        async function loadIntercontrats() {
+            try {
+                const response = await fetch(`${API_BASE}/intercontrats`);
+                const data = await response.json();
+                const tbody = document.getElementById('intercontrats-table');
+
+                if (data.success && data.data.length > 0) {
+                    // Calculer la perte avec charges employeur par pays
+                    const intercontratsWithLoss = data.data.map(consultant => {
+                        const salaire = parseFloat(consultant.salaire) || 0;
+                        const isFrance = consultant.country === 'France';
+
+                        // Charges patronales : France ~45%, Suisse ~20%
+                        const chargesRate = isFrance ? 1.45 : 1.20;
+                        const coutJournalier = (salaire * chargesRate) / 18; // Base 18 jours
+                        const perteTotal = coutJournalier * consultant.jours_intercontrat;
+
+                        return {
+                            ...consultant,
+                            coutJournalier,
+                            perteTotal,
+                            isFrance
+                        };
+                    });
+
+                    tbody.innerHTML = intercontratsWithLoss.slice(0, 5).map((consultant, index) => `
+                        <tr style="animation: fadeInScale 0.3s ease-out ${index * 0.1}s forwards; opacity: 0;">
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(consultant.first_name + ' ' + consultant.last_name)}&background=f093fb&color=fff"
+                                         alt="Avatar" class="avatar-xs me-3">
+                                    <div>
+                                        <div class="fw-semibold">
+                                            ${consultant.isFrance ? '🇫🇷' : '🇨🇭'} ${consultant.first_name} ${consultant.last_name}
+                                        </div>
+                                        <small class="text-muted">${consultant.poste || 'Consultant'}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge badge-premium badge-warning-soft">
+                                    <i class="bi bi-clock me-1"></i>Disponible
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge badge-premium badge-danger-soft">
+                                    ${consultant.jours_intercontrat} jours
+                                </span>
+                                <br><small class="text-muted">Coût: ${formatCurrency(consultant.coutJournalier)}/j</small>
+                            </td>
+                            <td>
+                                <div>
+                                    <span class="text-danger fw-bold">-${formatCurrency(consultant.perteTotal)}</span>
+                                    <br>
+                                    <button class="btn btn-sm btn-primary rounded-pill px-3 mt-2">
+                                        <i class="bi bi-arrow-right-circle"></i> Affecter
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `).join('');
+
+                    // Calculer et afficher la perte totale
+                    const perteTotale = intercontratsWithLoss.reduce((sum, c) => sum + c.perteTotal, 0);
+                    if (perteTotale > 0) {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td colspan="4" class="text-end text-danger fw-bold">
+                                    Perte totale intercontrats: ${formatCurrency(perteTotale)}
+                                </td>
+                            </tr>`;
+                    }
+                } else {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-muted">
+                                <i class="bi bi-check-circle" style="font-size: 2rem; color: var(--success);"></i>
+                                <p class="mt-2">Tous les consultants sont en mission</p>
+                            </td>
+                        </tr>`;
+                }
+            } catch (error) {
+                console.error('Erreur intercontrats:', error);
+            }
+        }
+
+        // Chart instances
+        let caChartInstance = null;
+        let clientChartInstance = null;
+
+        // Load CA Chart with premium design
+        async function loadCAChart() {
+            try {
+                const response = await fetch(`${API_BASE}/evolution-ca`);
+                const data = await response.json();
+
+                if (data.success) {
+                    const ctx = document.getElementById('caChart').getContext('2d');
+
+                    if (caChartInstance) {
+                        caChartInstance.destroy();
+                    }
+
+                    // Gradient for line
+                    const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+                    gradient.addColorStop(0, 'rgba(102, 126, 234, 0.2)');
+                    gradient.addColorStop(1, 'rgba(102, 126, 234, 0)');
+
+                    caChartInstance = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: data.data.map(item => item.mois),
+                            datasets: [{
+                                label: 'CA Mensuel',
+                                data: data.data.map(item => item.ca_mensuel),
+                                borderColor: '#667eea',
+                                backgroundColor: gradient,
+                                borderWidth: 3,
+                                fill: true,
+                                tension: 0.4,
+                                pointRadius: 6,
+                                pointHoverRadius: 8,
+                                pointBackgroundColor: '#fff',
+                                pointBorderColor: '#667eea',
+                                pointBorderWidth: 2,
+                                pointHoverBorderWidth: 3
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: {
+                                mode: 'index',
+                                intersect: false
+                            },
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+                                tooltip: {
+                                    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                                    titleColor: '#1f2937',
+                                    bodyColor: '#4b5563',
+                                    borderColor: '#e5e7eb',
+                                    borderWidth: 1,
+                                    padding: 12,
+                                    displayColors: false,
+                                    callbacks: {
+                                        label: function(context) {
+                                            return 'CA: ' + formatCurrency(context.parsed.y);
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    grid: {
+                                        color: 'rgba(0, 0, 0, 0.04)',
+                                        drawBorder: false
+                                    },
+                                    ticks: {
+                                        color: '#6b7280',
+                                        font: {
+                                            size: 11
+                                        },
+                                        callback: function(value) {
+                                            return formatCurrency(value);
+                                        }
+                                    }
+                                },
+                                x: {
+                                    grid: {
+                                        display: false
+                                    },
+                                    ticks: {
+                                        color: '#6b7280',
+                                        font: {
+                                            size: 11
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('Erreur graphique CA:', error);
+            }
+        }
+
+        // Load Client Chart with premium design
+        async function loadClientChart() {
+            try {
+                const response = await fetch(`${API_BASE}/repartition-clients`);
+                const data = await response.json();
+                const ctx = document.getElementById('clientChart').getContext('2d');
+
+                if (clientChartInstance) {
+                    clientChartInstance.destroy();
+                }
+
+                if (data.success && data.data && data.data.length > 0) {
+                    const labels = data.data.map(item => item.client_name || 'Non assigné');
+                    const values = data.data.map(item => item.consultant_count);
+
+                    clientChartInstance = new Chart(ctx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                data: values,
+                                backgroundColor: [
+                                    '#667eea',
+                                    '#f093fb',
+                                    '#4facfe',
+                                    '#fa709a',
+                                    '#ffd93d',
+                                    '#6bcf7c',
+                                    '#ff6b6b',
+                                    '#4ecdc4',
+                                    '#a8e6cf'
+                                ],
+                                borderWidth: 0,
+                                spacing: 2
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            cutout: '65%',
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        padding: 15,
+                                        font: {
+                                            size: 11
+                                        },
+                                        color: '#4b5563',
+                                        usePointStyle: true,
+                                        pointStyle: 'circle'
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                                    titleColor: '#1f2937',
+                                    bodyColor: '#4b5563',
+                                    borderColor: '#e5e7eb',
+                                    borderWidth: 1,
+                                    padding: 12,
+                                    callbacks: {
+                                        label: function(context) {
+                                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                            const percentage = ((context.parsed / total) * 100).toFixed(1);
+                                            return context.label + ': ' + context.parsed + ' (' + percentage + '%)';
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('Erreur graphique clients:', error);
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            loadKPIs();
+
+            // Charger les autres composants uniquement pour les admins
+            if (isAdmin) {
+                loadTopConsultants();
+                loadIntercontrats();
+                loadCAChart();
+                loadClientChart();
+
+                // Refresh every 30 seconds
+                setInterval(() => {
+                    loadKPIs();
+                    loadTopConsultants();
+                    loadIntercontrats();
+                }, 30000);
+            } else {
+                // Rafraîchir les KPIs employé toutes les 60 secondes
+                setInterval(() => {
+                    loadKPIs();
+                }, 60000);
+            }
+        });
+    </script>
+</body>
+</html>

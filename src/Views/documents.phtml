@@ -1,0 +1,1257 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Documents & Fiches de Paie - Helios ESN';
+$activePage = 'documents';
+$includeCharts = false;
+
+$isAdmin = $_SESSION['user_role'] === 'admin';
+
+// Module header configuration
+$moduleTitle = 'Documents';
+$moduleIcon = 'bi-folder-fill';
+$moduleActions = $isAdmin ? '
+    <button class="btn btn-primary-glass" onclick="showUploadModal()">
+        <i class="bi bi-cloud-upload"></i> Upload Document
+    </button>
+    <button class="btn btn-glass" onclick="showPayslipModal()">
+        <i class="bi bi-file-text"></i> Upload Fiche de Paie
+    </button>
+' : '';
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+ob_start();
+?>
+
+<style>
+    /* Animations */
+    @keyframes fadeInScale {
+        from {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    .animate-in {
+        animation: fadeInScale 0.5s ease-out forwards;
+    }
+
+    .employee-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 24px;
+        padding: 2rem;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+        transition: all 0.3s ease;
+        margin-bottom: 1.5rem;
+    }
+
+    .employee-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    .employee-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 1.5rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .employee-info {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .employee-avatar {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #0a2a5b, #00bfff);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: bold;
+        font-size: 1.2rem;
+        box-shadow: 0 4px 12px rgba(10, 42, 91, 0.2);
+    }
+
+    .employee-name {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+        margin-bottom: 0.25rem;
+    }
+
+    .employee-email {
+        font-size: 0.9rem;
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    .doc-tabs {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .doc-tab {
+        padding: 0.5rem 1rem;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.3s;
+        font-size: 0.9rem;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        color: rgba(255, 255, 255, 0.8);
+    }
+
+    .doc-tab:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.2);
+        color: rgba(255, 255, 255, 0.95);
+    }
+
+    .doc-tab.active {
+        background: linear-gradient(90deg, #667eea, #764ba2);
+        color: white;
+        border-color: #667eea;
+        box-shadow: 0 3px 10px rgba(102, 126, 234, 0.3);
+    }
+
+    .doc-tab-badge {
+        background: rgba(255, 255, 255, 0.2);
+        color: rgba(255, 255, 255, 0.9);
+        padding: 0.2rem 0.5rem;
+        border-radius: 12px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-left: 0.5rem;
+    }
+
+    .doc-tab.active .doc-tab-badge {
+        background: rgba(255, 255, 255, 0.3);
+        color: white;
+    }
+
+    .documents-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 1rem;
+    }
+
+    .doc-item {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border-radius: 16px;
+        padding: 1.5rem;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+
+    .doc-item:hover {
+        background: rgba(255, 255, 255, 0.12);
+        transform: translateY(-5px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+        border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .doc-item.new {
+        border: 2px solid #667eea;
+        box-shadow: 0 4px 16px rgba(102, 126, 234, 0.2);
+    }
+
+    .doc-icon {
+        font-size: 2.5rem;
+        margin-bottom: 1rem;
+    }
+
+    .doc-icon.identity { color: #667eea; }
+    .doc-icon.social { color: #f093fb; }
+    .doc-icon.rib { color: #4facfe; }
+    .doc-icon.diploma { color: #fa709a; }
+    .doc-icon.contract { color: #ffd93d; }
+    .doc-icon.payslip { color: #6bcf7c; }
+    .doc-icon.other { color: rgba(255, 255, 255, 0.7); }
+
+    .doc-name {
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.95);
+        margin-bottom: 0.5rem;
+    }
+
+    .doc-meta {
+        font-size: 0.75rem;
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    .doc-actions {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+        opacity: 0;
+        transition: opacity 0.3s;
+    }
+
+    .doc-item:hover .doc-actions {
+        opacity: 1;
+    }
+
+    .new-badge {
+        position: absolute;
+        top: -5px;
+        left: -5px;
+        background: #667eea;
+        color: white;
+        padding: 0.2rem 0.5rem;
+        border-radius: 6px;
+        font-size: 0.65rem;
+        font-weight: 600;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 3rem;
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    .empty-state i {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+        opacity: 0.5;
+    }
+
+    .stats-row {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .kpi-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 24px;
+        padding: 1.75rem;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        text-align: center;
+    }
+
+    .kpi-card:hover {
+        transform: translateY(-8px);
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .kpi-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        margin: 0 auto 1rem;
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(255, 255, 255, 0.9);
+    }
+
+    .kpi-value {
+        font-size: 2.25rem;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.95);
+        line-height: 1;
+        margin-bottom: 0.5rem;
+        letter-spacing: -0.02em;
+    }
+
+    .kpi-label {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.6);
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+</style>
+
+<div class="container-fluid">
+    <!-- Statistics Cards -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-3">
+            <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+                <div class="kpi-value" id="totalEmployees">0</div>
+                <div class="kpi-label">Employés</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                    <i class="bi bi-folder-fill"></i>
+                </div>
+                <div class="kpi-value" id="totalDocuments">0</div>
+                <div class="kpi-label">Documents</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                    <i class="bi bi-file-earmark-text"></i>
+                </div>
+                <div class="kpi-value" id="totalPayslips">0</div>
+                <div class="kpi-label">Fiches de Paie</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+                <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                    <i class="bi bi-star-fill"></i>
+                </div>
+                <div class="kpi-value" id="newItems">0</div>
+                <div class="kpi-label">Nouveaux</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="input-group">
+                <span class="input-group-text border-0" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.8);">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="text" class="form-control border-0"
+                       style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1) !important;"
+                       placeholder="Rechercher un employé, document ou fiche de paie..."
+                       id="searchInput" onkeyup="filterEmployees()">
+            </div>
+        </div>
+    </div>
+
+    <!-- Employee Documents List -->
+    <div id="employeesList">
+        <!-- Dynamically loaded -->
+    </div>
+</div>
+
+<!-- Upload Document Modal -->
+<div class="modal fade" id="uploadDocumentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                    <i class="bi bi-cloud-upload" style="color: #667eea;"></i> Upload Document
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="uploadDocumentForm">
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Employé</label>
+                        <select class="form-select" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="docUserId" required>
+                            <option value="">Sélectionner un employé...</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Type de Document</label>
+                        <select class="form-select" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="docType" required>
+                            <option value="administrative" data-category="identity">Pièce d'identité</option>
+                            <option value="administrative" data-category="social">Carte vitale</option>
+                            <option value="administrative" data-category="bank">RIB</option>
+                            <option value="certificate" data-category="diploma">Diplôme</option>
+                            <option value="contract" data-category="contract">Contrat</option>
+                            <option value="other" data-category="other">Autre</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Fichier</label>
+                        <input type="file" class="form-control" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="docFile" required accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                        <small style="color: rgba(255, 255, 255, 0.6);">Formats acceptés: PDF, JPG, PNG, DOC, DOCX (max 25MB)</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary-glass w-100">
+                        <i class="bi bi-cloud-upload"></i> Uploader
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Payslip Modal -->
+<div class="modal fade" id="uploadPayslipModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                    <i class="bi bi-file-text" style="color: #667eea;"></i> Upload Fiche de Paie
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="uploadPayslipForm">
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Employé</label>
+                        <select class="form-select" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="payslipUserId" required>
+                            <option value="">Sélectionner un employé...</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Période</label>
+                        <input type="month" class="form-control" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="payslipPeriod" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Fichier PDF</label>
+                        <input type="file" class="form-control" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="payslipFile" required accept=".pdf">
+                        <small style="color: rgba(255, 255, 255, 0.6);">Format accepté: PDF uniquement (max 25MB)</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary-glass w-100">
+                        <i class="bi bi-cloud-upload"></i> Uploader
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Document Modal -->
+<div class="modal fade" id="renameDocumentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                    <i class="bi bi-pencil-square" style="color: #4facfe;"></i> Renommer le document
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="renameDocumentForm">
+                    <input type="hidden" id="renameDocId">
+                    <input type="hidden" id="renameDocType">
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Nom actuel</label>
+                        <input type="text" class="form-control" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="currentDocName" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Nouveau nom</label>
+                        <input type="text" class="form-control" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="newDocName" required
+                               placeholder="Entrez le nouveau nom du document">
+                        <small style="color: rgba(255, 255, 255, 0.6);">Ce nom sera affiché dans la liste des documents</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-secondary-glass flex-fill" data-bs-dismiss="modal">
+                            <i class="bi bi-x-lg"></i> Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary-glass flex-fill">
+                            <i class="bi bi-check-lg"></i> Renommer
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let allEmployees = [];
+let currentEmployeeId = null;
+let currentViewTab = 'documents';
+
+// Load data on page load
+document.addEventListener('DOMContentLoaded', function() {
+    loadDocuments();
+});
+
+function loadDocuments() {
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/list')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                allEmployees = data.employees || [];
+                displayEmployees(data.employees, data.documents, data.payslips);
+                updateStatistics(data);
+                populateEmployeeSelects(data.employees);
+            }
+        })
+        .catch(error => {
+            console.error('Error loading documents:', error);
+        });
+}
+
+function displayEmployees(employees, documents, payslips) {
+    const container = document.getElementById('employeesList');
+
+    if (!employees || employees.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-folder-x" style="color: rgba(255, 255, 255, 0.4);"></i>
+                <h5 style="color: rgba(255, 255, 255, 0.7);">Aucun employé trouvé</h5>
+                <p style="color: rgba(255, 255, 255, 0.6);">Les employés avec leurs documents apparaîtront ici</p>
+            </div>
+        `;
+        return;
+    }
+
+    let html = '';
+
+    employees.forEach(employee => {
+        const employeeDocs = documents.filter(d => d.user_id == employee.id);
+        const employeePayslips = payslips.filter(p => p.user_id == employee.id);
+        const newDocs = employeeDocs.filter(d => !d.viewed_by_user).length;
+        const newPayslips = employeePayslips.filter(p => !p.is_viewed).length;
+
+        const initials = (employee.first_name[0] + employee.last_name[0]).toUpperCase();
+
+        html += `
+            <div class="employee-card" data-employee-id="${employee.id}">
+                <div class="employee-header">
+                    <div class="employee-info">
+                        <div class="employee-avatar">${initials}</div>
+                        <div>
+                            <div class="employee-name">${employee.first_name} ${employee.last_name}</div>
+                            <div class="employee-email">${employee.email}</div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        ${isAdmin() ? `
+                            <button class="btn btn-sm btn-glass" onclick="uploadForEmployee(${employee.id}, 'document')">
+                                <i class="bi bi-plus"></i> Document
+                            </button>
+                            <button class="btn btn-sm btn-glass" onclick="uploadForEmployee(${employee.id}, 'payslip')">
+                                <i class="bi bi-plus"></i> Fiche
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+
+                <div class="doc-tabs">
+                    <div class="doc-tab active" onclick="switchTab(${employee.id}, 'documents', this)">
+                        Documents
+                        <span class="doc-tab-badge">${employeeDocs.length}</span>
+                        ${newDocs > 0 ? `<span class="badge bg-danger ms-1">${newDocs}</span>` : ''}
+                    </div>
+                    <div class="doc-tab" onclick="switchTab(${employee.id}, 'payslips', this)">
+                        Fiches de Paie
+                        <span class="doc-tab-badge">${employeePayslips.length}</span>
+                        ${newPayslips > 0 ? `<span class="badge bg-danger ms-1">${newPayslips}</span>` : ''}
+                    </div>
+                </div>
+
+                <div class="tab-content">
+                    <div class="documents-grid" id="docs-${employee.id}">
+                        ${displayDocumentsGrid(employeeDocs)}
+                    </div>
+                    <div class="documents-grid" id="payslips-${employee.id}" style="display: none;">
+                        ${displayPayslipsGrid(employeePayslips)}
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html;
+}
+
+function displayDocumentsGrid(documents) {
+    if (!documents || documents.length === 0) {
+        return `
+            <div class="empty-state col-12">
+                <i class="bi bi-file-earmark-x"></i>
+                <p style="color: rgba(255, 255, 255, 0.6);">Aucun document</p>
+            </div>
+        `;
+    }
+
+    return documents.map(doc => {
+        const isNew = !doc.viewed_by_user;
+        const iconClass = getDocumentIcon(doc.type);
+
+        // Utiliser le nom original de la BDD qui contient déjà le bon nom descriptif
+        let docTitle = doc.original_name || 'Document';
+
+        // Si le nom est "Document PDF" ou générique, essayer d'améliorer
+        if (docTitle === 'Document' || docTitle === 'Document PDF' || docTitle.startsWith('DOC_')) {
+            // Seulement dans ce cas, essayer de déduire du filename
+            if (doc.filename) {
+                if (doc.filename.includes('CNI_') || doc.filename.includes('identity_')) docTitle = 'Carte d\'identité';
+                else if (doc.filename.includes('VITALE_') || doc.filename.includes('social_')) docTitle = 'Carte vitale';
+                else if (doc.filename.includes('RIB_') || doc.filename.includes('rib_')) docTitle = 'RIB';
+                else if (doc.filename.includes('CONTRAT_') || doc.filename.includes('contract_')) docTitle = 'Contrat de travail';
+                else if (doc.filename.includes('PASSEPORT_') || doc.filename.includes('Passeport')) docTitle = 'Passeport';
+                else if (doc.filename.includes('CV_')) docTitle = 'CV';
+                else if (doc.filename.includes('DIPLOME_')) docTitle = 'Diplôme';
+            }
+        }
+
+        // Tronquer si trop long pour l'affichage
+        if (docTitle.length > 30) {
+            docTitle = docTitle.substring(0, 27) + '...';
+        }
+
+        return `
+            <div class="doc-item ${isNew ? 'new' : ''}" onclick="viewDocument(${doc.id}, 'document')">
+                ${isNew ? '<span class="new-badge">NOUVEAU</span>' : ''}
+                <i class="bi ${iconClass.icon} doc-icon ${iconClass.class}"></i>
+                <div class="doc-name">${docTitle}</div>
+                <div class="doc-meta">${formatFileSize(doc.file_size)}</div>
+                <div class="doc-meta">${formatDate(doc.created_at)}</div>
+                <div class="doc-actions">
+                    ${isAdmin() ? `
+                        <button class="btn btn-sm btn-glass me-1" onclick="renameDocument(event, ${doc.id}, 'document', '${doc.original_name.replace(/'/g, "\\'")}')">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-glass" onclick="deleteDocument(event, ${doc.id}, 'document')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function displayPayslipsGrid(payslips) {
+    if (!payslips || payslips.length === 0) {
+        return `
+            <div class="empty-state col-12">
+                <i class="bi bi-file-earmark-x"></i>
+                <p style="color: rgba(255, 255, 255, 0.6);">Aucune fiche de paie</p>
+            </div>
+        `;
+    }
+
+    return payslips.map(payslip => {
+        const isNew = !payslip.is_viewed;
+
+        return `
+            <div class="doc-item ${isNew ? 'new' : ''}" onclick="viewDocument(${payslip.id}, 'payslip')">
+                ${isNew ? '<span class="new-badge">NOUVEAU</span>' : ''}
+                <i class="bi bi-file-earmark-text doc-icon payslip"></i>
+                <div class="doc-name">${payslip.month_year || payslip.display_name || payslip.period || 'Fiche de paie'}</div>
+                <div class="doc-meta">${formatFileSize(payslip.file_size)}</div>
+                <div class="doc-meta">${formatDate(payslip.uploaded_at)}</div>
+                <div class="doc-actions">
+                    ${isAdmin() ? `
+                        <button class="btn btn-sm btn-glass me-1" onclick="renameDocument(event, ${payslip.id}, 'payslip', '${(payslip.display_name || payslip.month_year || 'Fiche de paie').replace(/'/g, "\\'")}')">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-glass" onclick="deleteDocument(event, ${payslip.id}, 'payslip')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function getDocumentIcon(type) {
+    const icons = {
+        'identity': { icon: 'bi-person-badge', class: 'identity' },
+        'social': { icon: 'bi-heart-pulse', class: 'social' },
+        'rib': { icon: 'bi-bank', class: 'rib' },
+        'diploma': { icon: 'bi-mortarboard', class: 'diploma' },
+        'contract': { icon: 'bi-file-earmark-text', class: 'contract' },
+        'other': { icon: 'bi-file-earmark', class: 'other' }
+    };
+    return icons[type] || icons['other'];
+}
+
+function switchTab(employeeId, tab, element) {
+    // Update tab styles
+    element.parentElement.querySelectorAll('.doc-tab').forEach(t => {
+        t.classList.remove('active');
+    });
+    element.classList.add('active');
+
+    // Show/hide content
+    document.getElementById(`docs-${employeeId}`).style.display = tab === 'documents' ? 'grid' : 'none';
+    document.getElementById(`payslips-${employeeId}`).style.display = tab === 'payslips' ? 'grid' : 'none';
+}
+
+function updateStatistics(data) {
+    const totalEmployees = data.employees ? data.employees.length : 0;
+    const totalDocuments = data.documents ? data.documents.length : 0;
+    const totalPayslips = data.payslips ? data.payslips.length : 0;
+    const newItems = (data.notifications ? data.notifications.documents + data.notifications.payslips : 0);
+
+    document.getElementById('totalEmployees').textContent = totalEmployees;
+    document.getElementById('totalDocuments').textContent = totalDocuments;
+    document.getElementById('totalPayslips').textContent = totalPayslips;
+    document.getElementById('newItems').textContent = newItems;
+}
+
+function populateEmployeeSelects(employees) {
+    const docSelect = document.getElementById('docUserId');
+    const payslipSelect = document.getElementById('payslipUserId');
+
+    if (docSelect && payslipSelect) {
+        const options = '<option value="">Sélectionner un employé...</option>' +
+            employees.map(e => `<option value="${e.id}">${e.first_name} ${e.last_name}</option>`).join('');
+
+        docSelect.innerHTML = options;
+        payslipSelect.innerHTML = options;
+    }
+}
+
+function filterEmployees() {
+    const query = document.getElementById('searchInput').value.toLowerCase();
+    const cards = document.querySelectorAll('.employee-card');
+
+    cards.forEach(card => {
+        const name = card.querySelector('.employee-name').textContent.toLowerCase();
+        const email = card.querySelector('.employee-email').textContent.toLowerCase();
+
+        if (name.includes(query) || email.includes(query)) {
+            card.style.display = '';
+        } else {
+            card.style.display = 'none';
+        }
+    });
+}
+
+// Upload functions
+function showUploadModal() {
+    const modal = new bootstrap.Modal(document.getElementById('uploadDocumentModal'));
+    modal.show();
+}
+
+function showPayslipModal() {
+    const modal = new bootstrap.Modal(document.getElementById('uploadPayslipModal'));
+    modal.show();
+}
+
+function uploadForEmployee(employeeId, type) {
+    if (type === 'document') {
+        document.getElementById('docUserId').value = employeeId;
+        showUploadModal();
+    } else {
+        document.getElementById('payslipUserId').value = employeeId;
+        showPayslipModal();
+    }
+}
+
+// Form submissions
+document.getElementById('uploadDocumentForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const formData = new FormData();
+    formData.append('userId', document.getElementById('docUserId').value);
+    formData.append('type', document.getElementById('docType').value);
+    formData.append('file', document.getElementById('docFile').files[0]);
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/upload', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Afficher un message enrichi avec les informations de détection
+            let message = data.message || 'Document uploadé avec succès';
+
+            // Si une détection intelligente a été effectuée
+            if (data.detected_type && data.confidence) {
+                const confidencePercent = Math.round(data.confidence * 100);
+                message += ` (Type détecté: ${data.detected_type} - Confiance: ${confidencePercent}%)`;
+
+                // Indicateur visuel selon la confiance
+                if (data.confidence > 0.8) {
+                    message = '✅ ' + message;
+                } else if (data.confidence > 0.6) {
+                    message = '🔍 ' + message;
+                }
+            }
+
+            showNotification(message, 'success');
+            bootstrap.Modal.getInstance(document.getElementById('uploadDocumentModal')).hide();
+            loadDocuments();
+        } else {
+            // Gestion améliorée des erreurs
+            let errorMessage = data.message || 'Erreur lors de l\'upload';
+
+            // Si c'est un doublon détecté
+            if (data.duplicate_id) {
+                errorMessage = '⚠️ ' + errorMessage;
+                showNotification(errorMessage, 'warning');
+            } else {
+                showNotification(errorMessage, 'error');
+            }
+        }
+    })
+    .catch(error => {
+        console.error('Upload error:', error);
+        showNotification('Erreur lors de l\'upload', 'error');
+    });
+});
+
+document.getElementById('uploadPayslipForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const formData = new FormData();
+    formData.append('userId', document.getElementById('payslipUserId').value);
+    formData.append('period', document.getElementById('payslipPeriod').value);
+    formData.append('file', document.getElementById('payslipFile').files[0]);
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/payslip/upload', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Fiche de paie uploadée avec succès', 'success');
+            bootstrap.Modal.getInstance(document.getElementById('uploadPayslipModal')).hide();
+            loadDocuments();
+        } else {
+            showNotification(data.message || 'Erreur lors de l\'upload', 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Upload error:', error);
+        showNotification('Erreur lors de l\'upload', 'error');
+    });
+});
+
+// Document actions
+function viewDocument(id, type) {
+    const url = `/api/documents/view?id=${id}&type=${type}`;
+    window.open(url, '_blank');
+
+    // Mark as viewed
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/mark-viewed', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({docId: id, type: type})
+    }).then(() => {
+        loadDocuments(); // Refresh to update badges
+    });
+}
+
+async function deleteDocument(event, id, type) {
+    event.stopPropagation();
+
+    const confirmed = await GlassNotification.showConfirm('Êtes-vous sûr de vouloir supprimer ce fichier ?', 'Supprimer', 'Annuler');
+    if (!confirmed) {
+        return;
+    }
+
+    const endpoint = type === 'payslip' ? '/api/documents/payslip/delete' : '/api/documents/delete';
+    const data = type === 'payslip' ? {payslipId: id} : {documentId: id};
+
+    fetch(endpoint, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Fichier supprimé', 'success');
+            loadDocuments();
+        } else {
+            showNotification(data.message || 'Erreur lors de la suppression', 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Delete error:', error);
+        showNotification('Erreur lors de la suppression', 'error');
+    });
+}
+
+function renameDocument(event, id, type, currentName) {
+    event.stopPropagation();
+
+    // Préparer le modal
+    document.getElementById('renameDocId').value = id;
+    document.getElementById('renameDocType').value = type;
+    document.getElementById('currentDocName').value = currentName;
+    document.getElementById('newDocName').value = currentName;
+
+    // Ouvrir le modal
+    const modal = new bootstrap.Modal(document.getElementById('renameDocumentModal'));
+    modal.show();
+
+    // Focus sur le champ de saisie après l'ouverture du modal
+    setTimeout(() => {
+        const input = document.getElementById('newDocName');
+        input.focus();
+        input.select();
+    }, 500);
+}
+
+// Gestionnaire de soumission du formulaire de renommage
+document.getElementById('renameDocumentForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const id = document.getElementById('renameDocId').value;
+    const type = document.getElementById('renameDocType').value;
+    const currentName = document.getElementById('currentDocName').value;
+    const newName = document.getElementById('newDocName').value.trim();
+
+    if (!newName || newName === currentName) {
+        showNotification('Veuillez entrer un nouveau nom différent', 'warning');
+        return;
+    }
+
+    const endpoint = type === 'payslip' ? '/api/documents/payslip/rename' : '/api/documents/rename';
+    const data = type === 'payslip' ?
+        {payslipId: id, newName: newName} :
+        {documentId: id, newName: newName};
+
+    fetch(endpoint, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Document renommé avec succès', 'success');
+            bootstrap.Modal.getInstance(document.getElementById('renameDocumentModal')).hide();
+            loadDocuments();
+        } else {
+            showNotification(data.message || 'Erreur lors du renommage', 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Rename error:', error);
+        showNotification('Erreur lors du renommage', 'error');
+    });
+});
+
+// Utility functions
+function formatFileSize(bytes) {
+    if (!bytes) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+function formatDate(dateString) {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diff = now - date;
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+
+    if (days === 0) return "Aujourd'hui";
+    if (days === 1) return "Hier";
+    if (days < 7) return `Il y a ${days} jours`;
+    if (days < 30) return `Il y a ${Math.floor(days / 7)} semaines`;
+
+    return date.toLocaleDateString('fr-FR');
+}
+
+function isAdmin() {
+    return <?php
+require_once __DIR__ . '/../helpers.php'; echo $_SESSION['user_role'] === 'admin' ? 'true' : 'false'; ?>;
+}
+
+// Polling HTTP pour les notifications en temps réel (remplace WebSocket)
+const userId = <?php
+require_once __DIR__ . '/../helpers.php'; echo json_encode($_SESSION['user_id'] ?? ''); ?>;
+const username = <?php
+require_once __DIR__ . '/../helpers.php'; echo json_encode($_SESSION['username'] ?? 'User'); ?>;
+
+let lastNotificationCheck = Date.now();
+let pollingInterval = null;
+
+function initNotificationPolling() {
+    if (!userId) return;
+
+    // Vérifier les nouvelles notifications toutes les 10 secondes
+    pollingInterval = setInterval(checkNewNotifications, 10000);
+
+    console.log('Polling de notifications activé (intervalle: 10s)');
+}
+
+async function checkNewNotifications() {
+    try {
+        const response = await fetch(window.AppConfig.apiUrl(`notifications/check?userId=${userId}&since=${lastNotificationCheck}`));
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        if (data.success && data.notifications && data.notifications.length > 0) {
+            data.notifications.forEach(notification => {
+                if (notification.type === 'document_uploaded') {
+                    handleDocumentNotification(notification);
+                }
+            });
+
+            lastNotificationCheck = Date.now();
+        }
+    } catch (error) {
+        // Silencieux en cas d'erreur pour ne pas polluer la console
+    }
+}
+
+function handleDocumentNotification(notification) {
+    // Afficher la notification toast
+    showNotification(notification.message, 'success', notification.icon);
+
+    // Jouer un son si demandé
+    if (notification.sound) {
+        playNotificationSound();
+    }
+
+    // Rafraîchir la liste des documents
+    loadDocuments();
+
+    // Afficher une notification système si supportée
+    if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(notification.title, {
+            body: notification.message,
+            icon: window.AppConfig.assetUrl('icons/helios-icon.svg'),
+            tag: 'document-notification',
+            requireInteraction: false
+        });
+    }
+}
+
+function playNotificationSound() {
+    // Créer un son de notification simple
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+
+    oscillator.frequency.value = 800;
+    gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+
+    oscillator.start(audioContext.currentTime);
+    oscillator.stop(audioContext.currentTime + 0.3);
+}
+
+function showNotification(message, type = 'info', icon = '') {
+    const notificationContainer = document.getElementById('notification-container') || createNotificationContainer();
+
+    const notification = document.createElement('div');
+    notification.className = `notification-toast notification-${type} animated fadeInRight`;
+    notification.innerHTML = `
+        <div class="notification-content">
+            ${icon ? `<span class="notification-icon">${icon}</span>` : ''}
+            <span class="notification-message">${message}</span>
+        </div>
+    `;
+
+    notificationContainer.appendChild(notification);
+
+    // Auto-remove après 5 secondes
+    setTimeout(() => {
+        notification.classList.remove('fadeInRight');
+        notification.classList.add('fadeOutRight');
+        setTimeout(() => notification.remove(), 500);
+    }, 5000);
+}
+
+function createNotificationContainer() {
+    const container = document.createElement('div');
+    container.id = 'notification-container';
+    container.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    `;
+    document.body.appendChild(container);
+    return container;
+}
+
+// Demander la permission pour les notifications système
+if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+}
+
+// Initialiser le polling de notifications au chargement
+document.addEventListener('DOMContentLoaded', () => {
+    initNotificationPolling();
+});
+</script>
+
+<style>
+.notification-toast {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 12px 20px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    min-width: 300px;
+    max-width: 500px;
+    animation-duration: 0.3s;
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.notification-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.notification-icon {
+    font-size: 1.5em;
+}
+
+.notification-success {
+    border-left: 4px solid #6bcf7c;
+}
+
+.notification-error {
+    border-left: 4px solid #ff6b6b;
+}
+
+.notification-info {
+    border-left: 4px solid #4facfe;
+}
+
+.notification-warning {
+    border-left: 4px solid #ffd93d;
+}
+
+@keyframes fadeInRight {
+    from {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes fadeOutRight {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+}
+
+.animated {
+    animation-fill-mode: both;
+}
+
+.fadeInRight {
+    animation-name: fadeInRight;
+}
+
+.fadeOutRight {
+    animation-name: fadeOutRight;
+}
+
+/* Boutons dynamiques avec style sombre */
+.btn-glass {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.btn-glass:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.95);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn-primary-glass {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    border: 1px solid #667eea;
+    color: white;
+}
+
+.btn-primary-glass:hover {
+    background: linear-gradient(135deg, #5a6fd8, #6a4190);
+    transform: translateY(-1px);
+}
+
+.btn-secondary-glass {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.btn-secondary-glass:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Placeholder dans les inputs */
+.form-control::placeholder {
+    color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* Focus states pour les inputs */
+.form-control:focus {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: #667eea !important;
+    box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25) !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+.form-select:focus {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: #667eea !important;
+    box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25) !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Boutons de fermeture des modales */
+.btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+/* Options des select */
+.form-select option {
+    background: #1a1a2e;
+    color: rgba(255, 255, 255, 0.95);
+}
+</style>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

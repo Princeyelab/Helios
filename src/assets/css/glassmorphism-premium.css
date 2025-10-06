@@ -1,0 +1,671 @@
+/* ================================================
+   HELIOS ESN - GLASSMORPHISM PREMIUM DESIGN SYSTEM
+   Version: 2.0.0
+   Technologique | Avant-gardiste | Premium | Épuré
+   ================================================ */
+
+/* ================================================
+   PARTIE 1: FONDATIONS DU DESIGN SYSTEM
+   ================================================ */
+
+/* 1.1 ARRIÈRE-PLANS ABSTRAITS */
+:root {
+    /* Aurora Borealis - Gradient principal */
+    --bg-aurora: linear-gradient(125deg,
+        #667eea 0%,
+        #764ba2 25%,
+        #f093fb 50%,
+        #4facfe 75%,
+        #00f2fe 100%);
+
+    /* Cosmic Dust - Alternative douce */
+    --bg-cosmic: linear-gradient(135deg,
+        #667eea 0%,
+        #764ba2 30%,
+        #6B8DD6 60%,
+        #8E37D7 100%);
+
+    /* Ocean Dream - Alternative fraîche */
+    --bg-ocean: linear-gradient(160deg,
+        #0093E9 0%,
+        #80D0C7 30%,
+        #23a6d5 60%,
+        #23d5ab 100%);
+
+    /* Sunset Glow - Alternative chaude */
+    --bg-sunset: linear-gradient(135deg,
+        #FA8BFF 0%,
+        #2BD2FF 25%,
+        #2BFF88 50%,
+        #FFD700 75%,
+        #FF6B6B 100%);
+
+    /* Background animé par défaut */
+    --bg-animated: var(--bg-aurora);
+    --bg-animated-size: 400% 400%;
+}
+
+/* Animation de l'arrière-plan */
+@keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+body {
+    background: var(--bg-animated);
+    background-size: var(--bg-animated-size);
+    animation: gradientShift 15s ease infinite;
+    min-height: 100vh;
+    position: relative;
+}
+
+/* Overlay pour adoucir l'arrière-plan */
+body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: radial-gradient(ellipse at top, transparent 0%, rgba(0, 0, 0, 0.2) 100%),
+                radial-gradient(ellipse at bottom, rgba(255, 255, 255, 0.1) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+/* Particules flottantes optionnelles */
+.particle {
+    position: fixed;
+    pointer-events: none;
+    opacity: 0.3;
+    animation: float 20s infinite;
+}
+
+@keyframes float {
+    0%, 100% {
+        transform: translateY(0) translateX(0) rotate(0deg);
+        opacity: 0;
+    }
+    10% {
+        opacity: 0.3;
+    }
+    90% {
+        opacity: 0.3;
+    }
+    100% {
+        transform: translateY(-100vh) translateX(100px) rotate(360deg);
+        opacity: 0;
+    }
+}
+
+/* 1.2 MATÉRIAU VERRE - CLASSES PRINCIPALES */
+
+/* Panneau principal - Cartes et conteneurs */
+.glass-panel-main {
+    background: rgba(255, 255, 255, 0.25);
+    backdrop-filter: blur(12px) saturate(180%);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 16px;
+    box-shadow:
+        0 8px 32px rgba(31, 38, 135, 0.15),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-panel-main:hover {
+    background: rgba(255, 255, 255, 0.3);
+    transform: translateY(-2px);
+    box-shadow:
+        0 12px 48px rgba(31, 38, 135, 0.2),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+/* Panneau sidebar - Éléments persistants */
+.glass-panel-sidebar {
+    background: rgba(17, 25, 40, 0.75);
+    backdrop-filter: blur(16px) saturate(200%);
+    -webkit-backdrop-filter: blur(16px) saturate(200%);
+    border: 1px solid rgba(255, 255, 255, 0.125);
+    box-shadow:
+        0 0 40px rgba(0, 0, 0, 0.2),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* Panneau header - Navigation principale */
+.glass-panel-header {
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+}
+
+/* Panneau modal - Superpositions */
+.glass-panel-modal {
+    background: rgba(255, 255, 255, 0.4);
+    backdrop-filter: blur(20px) saturate(200%);
+    -webkit-backdrop-filter: blur(20px) saturate(200%);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 20px;
+    box-shadow:
+        0 24px 80px rgba(0, 0, 0, 0.25),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+/* 1.3 PALETTE DE COULEURS & LISIBILITÉ */
+:root {
+    /* Couleurs d'accent vibrantes */
+    --accent-primary: #667eea;
+    --accent-primary-rgb: 102, 126, 234;
+    --accent-secondary: #764ba2;
+    --accent-secondary-rgb: 118, 75, 162;
+
+    /* Couleurs de succès/danger/warning */
+    --color-success: #10dc60;
+    --color-warning: #ffce00;
+    --color-danger: #f04141;
+    --color-info: #0cd1e8;
+
+    /* Couleurs de texte avec garantie de lisibilité */
+    --text-primary: rgba(255, 255, 255, 0.95);
+    --text-secondary: rgba(255, 255, 255, 0.75);
+    --text-muted: rgba(255, 255, 255, 0.5);
+    --text-dark: rgba(17, 25, 40, 0.9);
+
+    /* Ombres de texte pour lisibilité */
+    --text-shadow-light: 0 1px 2px rgba(0, 0, 0, 0.1);
+    --text-shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.15);
+    --text-shadow-strong: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Application automatique des ombres de texte */
+.glass-panel-main,
+.glass-panel-sidebar,
+.glass-panel-header,
+.glass-panel-modal {
+    color: var(--text-primary);
+    text-shadow: var(--text-shadow-light);
+}
+
+/* 1.4 TYPOGRAPHIE */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    text-shadow: var(--text-shadow-medium);
+}
+
+/* 1.5 OMBRES ET PROFONDEUR */
+.glass-shadow-sm {
+    box-shadow: 0 4px 16px rgba(31, 38, 135, 0.1);
+}
+
+.glass-shadow-md {
+    box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+}
+
+.glass-shadow-lg {
+    box-shadow: 0 16px 64px rgba(31, 38, 135, 0.2);
+}
+
+.glass-shadow-xl {
+    box-shadow: 0 24px 80px rgba(31, 38, 135, 0.25);
+}
+
+/* Effet de flottement */
+.glass-float {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-float:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 20px 60px rgba(31, 38, 135, 0.3);
+}
+
+/* ================================================
+   PARTIE 2: BIBLIOTHÈQUE DE COMPOSANTS
+   ================================================ */
+
+/* BOUTONS */
+.btn-glass {
+    padding: 12px 24px;
+    border-radius: 12px;
+    font-weight: 500;
+    font-size: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    text-shadow: var(--text-shadow-light);
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-glass::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+}
+
+.btn-glass:hover::before {
+    left: 100%;
+}
+
+.btn-glass-primary {
+    background: linear-gradient(135deg,
+        rgba(var(--accent-primary-rgb), 0.8),
+        rgba(var(--accent-secondary-rgb), 0.8));
+    color: white;
+    backdrop-filter: blur(10px);
+}
+
+.btn-glass-primary:hover {
+    background: linear-gradient(135deg,
+        rgba(var(--accent-primary-rgb), 0.9),
+        rgba(var(--accent-secondary-rgb), 0.9));
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(var(--accent-primary-rgb), 0.3);
+}
+
+.btn-glass-secondary {
+    background: rgba(255, 255, 255, 0.15);
+    color: var(--text-primary);
+    backdrop-filter: blur(10px);
+}
+
+.btn-glass-secondary:hover {
+    background: rgba(255, 255, 255, 0.25);
+    transform: translateY(-2px);
+}
+
+/* INPUTS & FORMULAIRES */
+.input-glass {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+    padding: 12px 16px;
+    color: var(--text-primary);
+    font-size: 14px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    backdrop-filter: blur(10px);
+}
+
+.input-glass::placeholder {
+    color: var(--text-muted);
+}
+
+.input-glass:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.2);
+    border-color: var(--accent-primary);
+    box-shadow:
+        0 0 0 3px rgba(var(--accent-primary-rgb), 0.1),
+        0 4px 16px rgba(var(--accent-primary-rgb), 0.15);
+}
+
+/* TABLEAUX */
+.table-glass {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.table-glass thead {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.table-glass th {
+    padding: 16px;
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-primary);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+}
+
+.table-glass td {
+    padding: 14px 16px;
+    color: var(--text-primary);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.table-glass tbody tr {
+    transition: all 0.2s;
+}
+
+.table-glass tbody tr:hover {
+    background: rgba(255, 255, 255, 0.1);
+    transform: scale(1.01);
+}
+
+/* CARDS */
+.card-glass {
+    background: rgba(255, 255, 255, 0.25);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card-glass:hover {
+    transform: translateY(-4px) scale(1.01);
+    box-shadow: 0 12px 48px rgba(31, 38, 135, 0.2);
+}
+
+/* MODALS */
+.modal-backdrop-glass {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(8px);
+    z-index: 1040;
+    animation: fadeIn 0.3s;
+}
+
+.modal-glass {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.4);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+    z-index: 1050;
+    animation: slideInUp 0.3s;
+    max-width: 90%;
+    max-height: 90vh;
+    overflow: auto;
+}
+
+/* BADGES */
+.badge-glass {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.badge-glass-primary {
+    background: rgba(var(--accent-primary-rgb), 0.2);
+    color: var(--accent-primary);
+    border-color: rgba(var(--accent-primary-rgb), 0.3);
+}
+
+.badge-glass-success {
+    background: rgba(16, 220, 96, 0.2);
+    color: var(--color-success);
+    border-color: rgba(16, 220, 96, 0.3);
+}
+
+.badge-glass-danger {
+    background: rgba(240, 65, 65, 0.2);
+    color: var(--color-danger);
+    border-color: rgba(240, 65, 65, 0.3);
+}
+
+/* NOTIFICATIONS TOAST */
+.toast-glass {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    background: rgba(255, 255, 255, 0.35);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 12px;
+    padding: 16px 20px;
+    box-shadow: 0 8px 32px rgba(31, 38, 135, 0.2);
+    min-width: 300px;
+    animation: slideInRight 0.3s;
+    z-index: 1060;
+}
+
+/* ================================================
+   PARTIE 3: PRINCIPES & ANIMATIONS
+   ================================================ */
+
+/* HIÉRARCHIE VISUELLE */
+.glass-layer-1 { /* Arrière-plan */
+    backdrop-filter: blur(8px);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.glass-layer-2 { /* Contenu principal */
+    backdrop-filter: blur(12px);
+    background: rgba(255, 255, 255, 0.25);
+}
+
+.glass-layer-3 { /* Éléments interactifs */
+    backdrop-filter: blur(16px);
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.glass-layer-4 { /* Superpositions */
+    backdrop-filter: blur(20px);
+    background: rgba(255, 255, 255, 0.45);
+}
+
+/* ANIMATIONS */
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes slideInUp {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -40%);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%);
+    }
+}
+
+@keyframes slideInRight {
+    from {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes pulse {
+    0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.05);
+        opacity: 0.8;
+    }
+}
+
+/* TRANSITIONS GLOBALES */
+* {
+    transition: color 0.3s, background-color 0.3s, border-color 0.3s, box-shadow 0.3s, transform 0.3s;
+}
+
+/* SCROLLBAR PERSONNALISÉE */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+/* GESTION DES DONNÉES DENSES */
+.data-dense {
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.data-dense .glass-panel-main {
+    padding: 16px;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.data-dense .table-glass td {
+    padding: 10px 12px;
+}
+
+/* RESPONSIVE GLASSMORPHISM */
+@media (max-width: 768px) {
+    .glass-panel-main,
+    .glass-panel-modal {
+        backdrop-filter: blur(10px);
+        background: rgba(255, 255, 255, 0.3);
+    }
+
+    body {
+        background-attachment: fixed;
+    }
+}
+
+/* OPTIMISATION PERFORMANCES */
+.no-blur {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Mode haute performance */
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* EFFETS PREMIUM */
+.glass-premium {
+    position: relative;
+    overflow: hidden;
+}
+
+.glass-premium::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(45deg,
+        transparent 30%,
+        rgba(255, 255, 255, 0.1) 50%,
+        transparent 70%);
+    animation: shimmer 3s infinite;
+}
+
+@keyframes shimmer {
+    0% { transform: rotate(0deg) translateY(-100%); }
+    100% { transform: rotate(0deg) translateY(100%); }
+}
+
+/* MICRO-INTERACTIONS */
+.glass-interactive {
+    cursor: pointer;
+    position: relative;
+}
+
+.glass-interactive::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.3);
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+}
+
+.glass-interactive:active::after {
+    width: 300px;
+    height: 300px;
+}
+
+/* LIGHT MODE SUPPORT */
+@media (prefers-color-scheme: light) {
+    :root {
+        --text-primary: rgba(17, 25, 40, 0.95);
+        --text-secondary: rgba(17, 25, 40, 0.75);
+        --text-muted: rgba(17, 25, 40, 0.5);
+    }
+
+    .glass-panel-main {
+        background: rgba(255, 255, 255, 0.6);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+    }
+
+    .glass-panel-sidebar {
+        background: rgba(255, 255, 255, 0.8);
+    }
+}
+
+/* ACCESSIBILITÉ */
+.glass-panel-main:focus-within,
+.glass-panel-modal:focus-within {
+    box-shadow:
+        0 0 0 3px rgba(var(--accent-primary-rgb), 0.3),
+        0 8px 32px rgba(31, 38, 135, 0.2);
+}
+
+/* Garantir le contraste pour les textes importants */
+.high-contrast {
+    background: rgba(0, 0, 0, 0.5) !important;
+    color: white !important;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5) !important;
+}

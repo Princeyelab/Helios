@@ -1,0 +1,9 @@
+
+# Protection des factures - Accès uniquement via script PHP
+Order Deny,Allow
+Deny from all
+
+# Permettre l'accès uniquement aux scripts PHP autorisés
+<FilesMatch "\.(php)$">
+    Allow from all
+</FilesMatch>

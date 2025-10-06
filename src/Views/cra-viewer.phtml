@@ -1,0 +1,699 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+// Charger les helpers si pas déjà fait
+if (!function_exists('page_url')) {
+    require_once __DIR__ . '/../helpers.php';
+}
+
+// Sécurité : vérifier que l'utilisateur est connecté et admin
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (!isset($_SESSION['user_id'])) {
+    redirect('login');
+    exit;
+}
+
+$isAdmin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ||
+           (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'admin');
+
+if (!$isAdmin) {
+    redirect('dashboard');
+    exit;
+}
+
+$pageTitle = 'Visualiseur de Factures';
+require_once __DIR__ . '/partials/header.phtml';
+?>
+
+<style>
+/* Glassmorphism Design */
+.viewer-container {
+    max-width: 1400px;
+    margin: 2rem auto;
+    padding: 0 1rem;
+}
+
+.viewer-header {
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.viewer-grid {
+    display: grid;
+    grid-template-columns: 350px 1fr;
+    gap: 2rem;
+    height: calc(100vh - 250px);
+}
+
+/* Liste des factures */
+.invoice-list {
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 1.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow-y: auto;
+    max-height: 100%;
+}
+
+.invoice-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.invoice-item {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.invoice-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateX(5px);
+}
+
+.invoice-item.active {
+    background: var(--primary-gradient);
+    border-color: var(--primary);
+}
+
+.invoice-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.invoice-name {
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.invoice-date {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.invoice-details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.invoice-size {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.invoice-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.btn-action {
+    padding: 0.25rem 0.5rem;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    color: white;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-size: 0.75rem;
+}
+
+.btn-action:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.btn-download {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: rgba(16, 185, 129, 0.3);
+}
+
+.btn-download:hover {
+    background: rgba(16, 185, 129, 0.3);
+}
+
+.btn-delete {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+.btn-delete:hover {
+    background: rgba(239, 68, 68, 0.3);
+}
+
+/* Visualiseur PDF */
+.pdf-viewer {
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 1.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+}
+
+.pdf-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.pdf-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.pdf-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.btn-control {
+    padding: 0.5rem 1rem;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    color: white;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.btn-control:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.pdf-frame-container {
+    flex: 1;
+    background: white;
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+}
+
+#pdfFrame {
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+.pdf-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.pdf-empty i {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}
+
+/* Filters */
+.filters {
+    margin-bottom: 1rem;
+}
+
+.filter-group {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.filter-select {
+    flex: 1;
+    padding: 0.5rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: white;
+}
+
+.search-input {
+    width: 100%;
+    padding: 0.5rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: white;
+}
+
+.search-input::placeholder {
+    color: rgba(255, 255, 255, 0.3);
+}
+
+/* Loading */
+.loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid rgba(255, 255, 255, 0.2);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+    .viewer-grid {
+        grid-template-columns: 1fr;
+        height: auto;
+    }
+
+    .invoice-list {
+        max-height: 400px;
+    }
+
+    .pdf-viewer {
+        height: 600px;
+    }
+}
+
+@media (max-width: 768px) {
+    .invoice-item-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .pdf-controls {
+        flex-direction: column;
+        gap: 1rem;
+    }
+}
+</style>
+
+<div class="viewer-container">
+    <div class="viewer-header">
+        <h1 style="margin: 0; font-size: 2rem; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
+            <i class="bi bi-file-earmark-pdf"></i> Visualiseur de Factures
+        </h1>
+        <p style="margin: 0.5rem 0 0 0; color: rgba(255,255,255,0.7);">
+            Consultez, téléchargez et gérez toutes les factures générées
+        </p>
+    </div>
+
+    <div class="viewer-grid">
+        <!-- Liste des factures -->
+        <div class="invoice-list">
+            <div class="invoice-list-header">
+                <h3 style="margin: 0;">Factures</h3>
+                <span id="invoiceCount" class="badge">0</span>
+            </div>
+
+            <div class="filters">
+                <div class="filter-group">
+                    <select id="periodFilter" class="filter-select">
+                        <option value="">Toutes les périodes</option>
+                    </select>
+                </div>
+                <input type="text" id="searchFilter" class="search-input" placeholder="Rechercher...">
+            </div>
+
+            <div id="invoicesList" class="invoices-container">
+                <div class="loading">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Visualiseur PDF -->
+        <div class="pdf-viewer">
+            <div class="pdf-controls">
+                <div class="pdf-info">
+                    <span id="currentFileName">Aucun fichier sélectionné</span>
+                </div>
+                <div class="pdf-actions">
+                    <button class="btn-control" id="downloadBtn" disabled onclick="downloadCurrent()">
+                        <i class="bi bi-download"></i> Télécharger
+                    </button>
+                    <button class="btn-control" id="printBtn" disabled onclick="printCurrent()">
+                        <i class="bi bi-printer"></i> Imprimer
+                    </button>
+                    <button class="btn-control" id="fullscreenBtn" disabled onclick="toggleFullscreen()">
+                        <i class="bi bi-fullscreen"></i> Plein écran
+                    </button>
+                </div>
+            </div>
+
+            <div class="pdf-frame-container">
+                <div id="pdfEmpty" class="pdf-empty">
+                    <i class="bi bi-file-earmark-pdf"></i>
+                    <p>Sélectionnez une facture pour la visualiser</p>
+                </div>
+                <iframe id="pdfFrame" style="display: none;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentInvoice = null;
+let allInvoices = [];
+let filteredInvoices = [];
+
+// Charger les factures au démarrage
+document.addEventListener('DOMContentLoaded', function() {
+    loadInvoices();
+    setupEventListeners();
+});
+
+// Configuration des listeners
+function setupEventListeners() {
+    document.getElementById('periodFilter').addEventListener('change', filterInvoices);
+    document.getElementById('searchFilter').addEventListener('input', filterInvoices);
+}
+
+// Charger la liste des factures
+async function loadInvoices() {
+    try {
+        // Récupérer toutes les périodes disponibles
+        const periods = getLast12Months();
+        const invoicePromises = periods.map(period => fetchInvoicesForPeriod(period));
+        const results = await Promise.all(invoicePromises);
+
+        // Combiner toutes les factures
+        allInvoices = [];
+        results.forEach((result, index) => {
+            if (result.success && result.invoices) {
+                result.invoices.forEach(invoice => {
+                    allInvoices.push({
+                        ...invoice,
+                        period: periods[index],
+                        displayPeriod: formatPeriod(periods[index])
+                    });
+                });
+            }
+        });
+
+        // Trier par date décroissante
+        allInvoices.sort((a, b) => b.date - a.date);
+
+        // Remplir le filtre de période
+        populatePeriodFilter();
+
+        // Afficher les factures
+        filteredInvoices = [...allInvoices];
+        displayInvoices(filteredInvoices);
+
+    } catch (error) {
+        console.error('Erreur lors du chargement des factures:', error);
+        showError('Erreur lors du chargement des factures');
+    }
+}
+
+// Récupérer les factures pour une période
+async function fetchInvoicesForPeriod(period) {
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/listInvoices', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ period })
+        });
+        return await response.json();
+    } catch (error) {
+        return { success: false, invoices: [] };
+    }
+}
+
+// Obtenir les 12 derniers mois
+function getLast12Months() {
+    const months = [];
+    const now = new Date();
+
+    for (let i = 0; i < 12; i++) {
+        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        months.push(`${year}-${month}`);
+    }
+
+    return months;
+}
+
+// Formater la période pour l'affichage
+function formatPeriod(period) {
+    const [year, month] = period.split('-');
+    const months = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin',
+                   'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+    return `${months[parseInt(month) - 1]} ${year}`;
+}
+
+// Remplir le filtre de période
+function populatePeriodFilter() {
+    const select = document.getElementById('periodFilter');
+    const periods = [...new Set(allInvoices.map(inv => inv.period))];
+
+    select.innerHTML = '<option value="">Toutes les périodes</option>';
+    periods.forEach(period => {
+        const option = document.createElement('option');
+        option.value = period;
+        option.textContent = formatPeriod(period);
+        select.appendChild(option);
+    });
+}
+
+// Filtrer les factures
+function filterInvoices() {
+    const period = document.getElementById('periodFilter').value;
+    const search = document.getElementById('searchFilter').value.toLowerCase();
+
+    filteredInvoices = allInvoices.filter(invoice => {
+        const matchPeriod = !period || invoice.period === period;
+        const matchSearch = !search || invoice.filename.toLowerCase().includes(search);
+        return matchPeriod && matchSearch;
+    });
+
+    displayInvoices(filteredInvoices);
+}
+
+// Afficher les factures
+function displayInvoices(invoices) {
+    const container = document.getElementById('invoicesList');
+    document.getElementById('invoiceCount').textContent = invoices.length;
+
+    if (invoices.length === 0) {
+        container.innerHTML = `
+            <div style="text-align: center; padding: 2rem; color: rgba(255,255,255,0.5);">
+                <i class="bi bi-inbox" style="font-size: 2rem;"></i>
+                <p>Aucune facture trouvée</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = invoices.map(invoice => `
+        <div class="invoice-item" data-url="${invoice.url}" data-filename="${invoice.filename}"
+             onclick="selectInvoice(this, '${invoice.url}', '${invoice.filename}')">
+            <div class="invoice-item-header">
+                <span class="invoice-name">${extractName(invoice.filename)}</span>
+                <span class="invoice-date">${invoice.displayPeriod}</span>
+            </div>
+            <div class="invoice-details">
+                <span class="invoice-size">
+                    <i class="bi bi-file-earmark"></i>
+                    ${formatFileSize(invoice.size)}
+                </span>
+                <div class="invoice-actions">
+                    <button class="btn-action btn-download" onclick="event.stopPropagation(); downloadInvoice('${invoice.url}', '${invoice.filename}')">
+                        <i class="bi bi-download"></i>
+                    </button>
+                    <button class="btn-action btn-delete" onclick="event.stopPropagation(); deleteInvoice('${invoice.period}', '${invoice.filename}')">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Extraire le nom de la facture
+function extractName(filename) {
+    // Retirer l'extension et formater
+    const name = filename.replace('.pdf', '').replace(/_/g, ' ');
+    return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+// Formater la taille du fichier
+function formatFileSize(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+// Sélectionner une facture
+function selectInvoice(element, url, filename) {
+    // Mettre à jour l'interface
+    document.querySelectorAll('.invoice-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    element.classList.add('active');
+
+    // Charger le PDF
+    currentInvoice = { url, filename };
+    loadPDF(url, filename);
+}
+
+// Charger le PDF dans l'iframe
+function loadPDF(url, filename) {
+    const frame = document.getElementById('pdfFrame');
+    const empty = document.getElementById('pdfEmpty');
+
+    // Afficher le PDF
+    frame.src = url;
+    frame.style.display = 'block';
+    empty.style.display = 'none';
+
+    // Activer les boutons
+    document.getElementById('downloadBtn').disabled = false;
+    document.getElementById('printBtn').disabled = false;
+    document.getElementById('fullscreenBtn').disabled = false;
+
+    // Mettre à jour le nom du fichier
+    document.getElementById('currentFileName').textContent = extractName(filename);
+}
+
+// Télécharger la facture courante
+function downloadCurrent() {
+    if (currentInvoice) {
+        downloadInvoice(currentInvoice.url, currentInvoice.filename);
+    }
+}
+
+// Télécharger une facture
+function downloadInvoice(url, filename) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+}
+
+// Imprimer la facture courante
+function printCurrent() {
+    if (currentInvoice) {
+        const frame = document.getElementById('pdfFrame');
+        frame.contentWindow.print();
+    }
+}
+
+// Plein écran
+function toggleFullscreen() {
+    const container = document.querySelector('.pdf-frame-container');
+
+    if (!document.fullscreenElement) {
+        container.requestFullscreen().catch(err => {
+            console.error('Erreur fullscreen:', err);
+        });
+    } else {
+        document.exitFullscreen();
+    }
+}
+
+// Supprimer une facture
+async function deleteInvoice(period, filename) {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer cette facture ?\n${filename}`)) {
+        return;
+    }
+
+    try {
+        const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/deleteInvoice', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ period, filename })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showNotification('Facture supprimée', 'success');
+            loadInvoices(); // Recharger la liste
+        } else {
+            showNotification('Erreur lors de la suppression', 'error');
+        }
+    } catch (error) {
+        console.error('Erreur:', error);
+        showNotification('Erreur de connexion', 'error');
+    }
+}
+
+// Afficher une notification
+function showNotification(message, type = 'info') {
+    // Créer une notification temporaire
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+    notification.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        padding: 1rem 1.5rem;
+        background: ${type === 'success' ? 'rgba(16, 185, 129, 0.9)' : 'rgba(239, 68, 68, 0.9)'};
+        color: white;
+        border-radius: 10px;
+        backdrop-filter: blur(10px);
+        z-index: 1000;
+        animation: slideIn 0.3s ease;
+    `;
+    notification.textContent = message;
+
+    document.body.appendChild(notification);
+
+    setTimeout(() => {
+        notification.remove();
+    }, 3000);
+}
+
+// Afficher une erreur
+function showError(message) {
+    const container = document.getElementById('invoicesList');
+    container.innerHTML = `
+        <div style="text-align: center; padding: 2rem; color: rgba(239, 68, 68, 0.8);">
+            <i class="bi bi-exclamation-triangle" style="font-size: 2rem;"></i>
+            <p>${message}</p>
+        </div>
+    `;
+}
+</script>
+
+<?php require_once __DIR__ . '/partials/footer.phtml'; ?>

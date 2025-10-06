@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Primes et Bonus - Helios ESN</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #1a202c;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Header */
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--color, #667eea) 0%, var(--color-end, #764ba2) 100%);
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+        }
+
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, var(--color, #667eea) 0%, var(--color-end, #764ba2) 100%);
+            color: white;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #1a202c;
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-label {
+            color: #718096;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-trend {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            font-size: 0.875rem;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
+        }
+
+        .stat-trend.down {
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+
+        /* Quick Actions */
+        .quick-actions {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .quick-action-btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 12px;
+            border: none;
+            background: white;
+            color: #667eea;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.2);
+        }
+
+        .quick-action-btn:hover {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
+        }
+
+        /* Filters Section */
+        .filters-section {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        .filters-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .filter-label {
+            font-size: 0.875rem;
+            color: #4a5568;
+            font-weight: 500;
+        }
+
+        .filter-select, .filter-input {
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            background: white;
+            transition: all 0.3s ease;
+            font-size: 0.95rem;
+        }
+
+        .filter-select:focus, .filter-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        /* Primes Grid */
+        .primes-grid {
+            display: grid;
+            gap: 1.5rem;
+        }
+
+        .prime-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        .prime-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.12);
+        }
+
+        .prime-header {
+            padding: 1.5rem;
+            background: linear-gradient(135deg, var(--prime-color, #667eea) 0%, var(--prime-color-end, #764ba2) 100%);
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .prime-type {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .prime-type-icon {
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+        }
+
+        .prime-type-info h3 {
+            font-size: 1.125rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .prime-type-info span {
+            font-size: 0.875rem;
+            opacity: 0.9;
+        }
+
+        .prime-amount {
+            font-size: 1.75rem;
+            font-weight: 700;
+        }
+
+        .prime-body {
+            padding: 1.5rem;
+        }
+
+        .prime-details {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .prime-detail {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .prime-detail-label {
+            font-size: 0.75rem;
+            color: #718096;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .prime-detail-value {
+            font-size: 0.95rem;
+            color: #2d3748;
+            font-weight: 500;
+        }
+
+        .prime-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .status-draft {
+            background: rgba(156, 163, 175, 0.1);
+            color: #6b7280;
+        }
+
+        .status-pending {
+            background: rgba(251, 191, 36, 0.1);
+            color: #f59e0b;
+        }
+
+        .status-approved {
+            background: rgba(59, 130, 246, 0.1);
+            color: #3b82f6;
+        }
+
+        .status-paid {
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
+        }
+
+        .status-rejected {
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+
+        .prime-actions {
+            padding: 1rem 1.5rem;
+            background: #f8fafc;
+            display: flex;
+            gap: 0.75rem;
+            justify-content: flex-end;
+        }
+
+        .action-btn {
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            border: none;
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .action-btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .action-btn-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+        }
+
+        .action-btn-danger {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+        }
+
+        .action-btn-secondary {
+            background: white;
+            color: #4a5568;
+            border: 1px solid #e2e8f0;
+        }
+
+        .action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 20px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease;
+        }
+
+        .modal-header {
+            padding: 2rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 20px 20px 0 0;
+        }
+
+        .modal-header h2 {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .modal-body {
+            padding: 2rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: #4a5568;
+            font-weight: 500;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .modal-footer {
+            padding: 1.5rem 2rem;
+            background: #f8fafc;
+            border-radius: 0 0 20px 20px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 1rem;
+        }
+
+        /* Tabs */
+        .tabs-container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 0.5rem;
+            margin-bottom: 2rem;
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .tab {
+            padding: 0.75rem 1.5rem;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            color: #4a5568;
+        }
+
+        .tab.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .tab:hover:not(.active) {
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        /* Chart Container */
+        .chart-container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Objectives Section */
+        .objectives-grid {
+            display: grid;
+            gap: 1rem;
+        }
+
+        .objective-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            padding: 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .objective-card:hover {
+            transform: translateX(5px);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .objective-info h4 {
+            color: #2d3748;
+            margin-bottom: 0.5rem;
+        }
+
+        .objective-progress {
+            margin-top: 0.75rem;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 10px;
+            transition: width 0.5s ease;
+        }
+
+        .achievement-badge {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* Notification */
+        .notification {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            padding: 1rem 1.5rem;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            animation: slideInRight 0.3s ease;
+            z-index: 2000;
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .notification.success {
+            border-left: 4px solid #10b981;
+        }
+
+        .notification.error {
+            border-left: 4px solid #ef4444;
+        }
+
+        .notification.info {
+            border-left: 4px solid #3b82f6;
+        }
+
+        /* Loading */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 4rem;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e2e8f0;
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 1rem;
+            }
+
+            .header h1 {
+                font-size: 1.75rem;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .filters-row {
+                grid-template-columns: 1fr;
+            }
+
+            .prime-details {
+                grid-template-columns: 1fr;
+            }
+
+            .modal-content {
+                width: 95%;
+                margin: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="header-content">
+                <h1>
+                    <i class="fas fa-coins"></i>
+                    Primes et Bonus
+                </h1>
+                <div class="quick-actions">
+                    <button class="quick-action-btn" onclick="showNewPrimeModal()" id="newPrimeBtn">
+                        <i class="fas fa-plus"></i>
+                        Nouvelle Prime
+                    </button>
+                    <button class="quick-action-btn" onclick="showObjectivesModal()">
+                        <i class="fas fa-bullseye"></i>
+                        Objectifs
+                    </button>
+                    <button class="quick-action-btn" onclick="exportPrimes()">
+                        <i class="fas fa-download"></i>
+                        Exporter
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics -->
+        <div class="stats-grid">
+            <div class="stat-card" style="--color: #10b981; --color-end: #059669;">
+                <div class="stat-icon">
+                    <i class="fas fa-euro-sign"></i>
+                </div>
+                <div class="stat-value" id="totalPaid">0€</div>
+                <div class="stat-label">Total Versé</div>
+                <div class="stat-trend">+12%</div>
+            </div>
+
+            <div class="stat-card" style="--color: #f59e0b; --color-end: #d97706;">
+                <div class="stat-icon">
+                    <i class="fas fa-hourglass-half"></i>
+                </div>
+                <div class="stat-value" id="totalPending">0€</div>
+                <div class="stat-label">En Attente</div>
+            </div>
+
+            <div class="stat-card" style="--color: #3b82f6; --color-end: #2563eb;">
+                <div class="stat-icon">
+                    <i class="fas fa-users"></i>
+                </div>
+                <div class="stat-value" id="beneficiaries">0</div>
+                <div class="stat-label">Bénéficiaires</div>
+            </div>
+
+            <div class="stat-card" style="--color: #8b5cf6; --color-end: #7c3aed;">
+                <div class="stat-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <div class="stat-value" id="avgAmount">0€</div>
+                <div class="stat-label">Prime Moyenne</div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs-container">
+            <div class="tab active" onclick="switchTab('all')">
+                <i class="fas fa-list"></i> Toutes les Primes
+            </div>
+            <div class="tab" onclick="switchTab('my')">
+                <i class="fas fa-user"></i> Mes Primes
+            </div>
+            <div class="tab" onclick="switchTab('pending')" id="pendingTab">
+                <i class="fas fa-clock"></i> À Approuver
+            </div>
+            <div class="tab" onclick="switchTab('stats')">
+                <i class="fas fa-chart-bar"></i> Statistiques
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="filters-section">
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label class="filter-label">Période</label>
+                    <input type="month" class="filter-input" id="filterPeriod" value="">
+                </div>
+                <div class="filter-group">
+                    <label class="filter-label">Type</label>
+                    <select class="filter-select" id="filterType">
+                        <option value="">Tous les types</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label class="filter-label">Statut</label>
+                    <select class="filter-select" id="filterStatus">
+                        <option value="">Tous les statuts</option>
+                        <option value="draft">Brouillon</option>
+                        <option value="pending">En attente</option>
+                        <option value="approved">Approuvée</option>
+                        <option value="paid">Payée</option>
+                        <option value="rejected">Rejetée</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label class="filter-label">Recherche</label>
+                    <input type="text" class="filter-input" id="filterSearch" placeholder="Nom, référence...">
+                </div>
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div id="contentArea">
+            <div class="primes-grid" id="primesGrid">
+                <div class="loading">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Prime Modal -->
+    <div class="modal" id="newPrimeModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-plus-circle"></i> Nouvelle Prime</h2>
+            </div>
+            <div class="modal-body">
+                <form id="newPrimeForm">
+                    <div class="form-group">
+                        <label class="form-label">Bénéficiaire *</label>
+                        <select class="form-control" id="primeUserId" required>
+                            <option value="">Sélectionner un employé</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Type de prime *</label>
+                        <select class="form-control" id="primeTypeId" required>
+                            <option value="">Sélectionner un type</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Montant (€) *</label>
+                        <input type="number" class="form-control" id="primeAmount" min="0" step="0.01" required>
+                        <button type="button" onclick="calculateAmount()" style="margin-top: 0.5rem; font-size: 0.875rem;">
+                            <i class="fas fa-calculator"></i> Calculer automatiquement
+                        </button>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Période</label>
+                        <input type="month" class="form-control" id="primePeriod">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Justification</label>
+                        <textarea class="form-control" id="primeJustification" rows="3"></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Score de performance</label>
+                        <input type="number" class="form-control" id="primeScore" min="0" max="100">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="action-btn action-btn-secondary" onclick="closeNewPrimeModal()">
+                    Annuler
+                </button>
+                <button class="action-btn action-btn-primary" onclick="savePrime()">
+                    <i class="fas fa-save"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE = '/api/primes';
+        const WS_URL = 'ws://localhost:8082';
+        let ws = null;
+        let currentTab = 'all';
+        let primes = [];
+        let primeTypes = [];
+        let users = [];
+
+        // WebSocket Connection
+        function connectWebSocket() {
+            ws = new WebSocket(WS_URL);
+
+            ws.onopen = () => {
+                console.log('WebSocket connecté');
+                const userId = sessionStorage.getItem('user_id');
+                if (userId) {
+                    ws.send(JSON.stringify({
+                        type: 'subscribe',
+                        channel: `user_${userId}`
+                    }));
+                    ws.send(JSON.stringify({
+                        type: 'subscribe',
+                        channel: 'primes'
+                    }));
+                }
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleWebSocketMessage(data);
+            };
+
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket déconnecté, reconnexion dans 5s...');
+                setTimeout(connectWebSocket, 5000);
+            };
+        }
+
+        function handleWebSocketMessage(data) {
+            switch (data.type) {
+                case 'new_prime':
+                    showNotification('info', 'Nouvelle prime', data.message);
+                    loadPrimes();
+                    loadStats();
+                    break;
+                case 'approval_required':
+                    showNotification('info', 'Approbation requise', data.message);
+                    updatePendingCount();
+                    break;
+                case 'prime_approved':
+                    showNotification('success', 'Prime approuvée', data.message);
+                    loadPrimes();
+                    break;
+                case 'prime_rejected':
+                    showNotification('error', 'Prime rejetée', data.message);
+                    loadPrimes();
+                    break;
+                case 'prime_paid':
+                    showNotification('success', 'Prime payée', data.message);
+                    loadPrimes();
+                    loadStats();
+                    break;
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', async () => {
+            connectWebSocket();
+            await loadPrimeTypes();
+            await loadUsers();
+            await loadPrimes();
+            await loadStats();
+            setupEventListeners();
+            checkPermissions();
+        });
+
+        function setupEventListeners() {
+            document.getElementById('filterPeriod').addEventListener('change', filterPrimes);
+            document.getElementById('filterType').addEventListener('change', filterPrimes);
+            document.getElementById('filterStatus').addEventListener('change', filterPrimes);
+            document.getElementById('filterSearch').addEventListener('input', filterPrimes);
+        }
+
+        // Load Data
+        async function loadPrimeTypes() {
+            try {
+                const response = await fetch(`${API_BASE}/types`);
+                const data = await response.json();
+                if (data.success) {
+                    primeTypes = data.data;
+                    populatePrimeTypes();
+                }
+            } catch (error) {
+                console.error('Erreur chargement types:', error);
+            }
+        }
+
+        async function loadUsers() {
+            try {
+                const response = await fetch('/api/users/list');
+                const data = await response.json();
+                if (data.success) {
+                    users = data.data;
+                    populateUsers();
+                }
+            } catch (error) {
+                console.error('Erreur chargement utilisateurs:', error);
+            }
+        }
+
+        async function loadPrimes() {
+            try {
+                const response = await fetch(`${API_BASE}/list`);
+                const data = await response.json();
+
+                if (data.success) {
+                    primes = data.data;
+                    displayPrimes();
+                }
+            } catch (error) {
+                console.error('Erreur chargement primes:', error);
+                showNotification('error', 'Erreur', 'Impossible de charger les primes');
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_BASE}/stats`);
+                const data = await response.json();
+
+                if (data.success) {
+                    updateStatsDisplay(data.data);
+                }
+            } catch (error) {
+                console.error('Erreur chargement stats:', error);
+            }
+        }
+
+        // Display Functions
+        function displayPrimes() {
+            const grid = document.getElementById('primesGrid');
+            let filteredPrimes = primes;
+
+            // Filter by tab
+            if (currentTab === 'my') {
+                const userId = sessionStorage.getItem('user_id');
+                filteredPrimes = primes.filter(p => p.user_id == userId);
+            } else if (currentTab === 'pending') {
+                filteredPrimes = primes.filter(p => p.status === 'pending');
+            }
+
+            if (filteredPrimes.length === 0) {
+                grid.innerHTML = `
+                    <div style="text-align: center; padding: 3rem;">
+                        <i class="fas fa-inbox" style="font-size: 3rem; color: #cbd5e0; margin-bottom: 1rem;"></i>
+                        <p style="color: #718096;">Aucune prime trouvée</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filteredPrimes.map(prime => {
+                const color = prime.type_color || '#667eea';
+                const colorEnd = adjustColor(color, -20);
+
+                return `
+                    <div class="prime-card">
+                        <div class="prime-header" style="--prime-color: ${color}; --prime-color-end: ${colorEnd};">
+                            <div class="prime-type">
+                                <div class="prime-type-icon">
+                                    <i class="fas fa-${prime.type_icon || 'coins'}"></i>
+                                </div>
+                                <div class="prime-type-info">
+                                    <h3>${prime.type_name}</h3>
+                                    <span>${prime.reference || 'REF-' + prime.id}</span>
+                                </div>
+                            </div>
+                            <div class="prime-amount">
+                                ${prime.amount}€
+                            </div>
+                        </div>
+                        <div class="prime-body">
+                            <div class="prime-details">
+                                <div class="prime-detail">
+                                    <span class="prime-detail-label">Bénéficiaire</span>
+                                    <span class="prime-detail-value">${prime.employee_name}</span>
+                                </div>
+                                <div class="prime-detail">
+                                    <span class="prime-detail-label">Département</span>
+                                    <span class="prime-detail-value">${prime.department || 'N/A'}</span>
+                                </div>
+                                <div class="prime-detail">
+                                    <span class="prime-detail-label">Période</span>
+                                    <span class="prime-detail-value">${formatPeriod(prime.period_month, prime.period_year)}</span>
+                                </div>
+                                <div class="prime-detail">
+                                    <span class="prime-detail-label">Statut</span>
+                                    <span class="prime-status status-${prime.status}">
+                                        ${getStatusLabel(prime.status)}
+                                    </span>
+                                </div>
+                            </div>
+                            ${prime.justification ? `
+                            <div style="margin-top: 1rem; padding: 1rem; background: #f8fafc; border-radius: 10px;">
+                                <p style="font-size: 0.875rem; color: #4a5568; margin: 0;">
+                                    ${prime.justification}
+                                </p>
+                            </div>
+                            ` : ''}
+                        </div>
+                        ${showPrimeActions(prime) ? `
+                        <div class="prime-actions">
+                            ${getPrimeActions(prime)}
+                        </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function showPrimeActions(prime) {
+            const isAdmin = sessionStorage.getItem('is_staff') === 'true';
+            return isAdmin || prime.status === 'draft';
+        }
+
+        function getPrimeActions(prime) {
+            const isAdmin = sessionStorage.getItem('is_staff') === 'true';
+            let actions = [];
+
+            switch (prime.status) {
+                case 'draft':
+                    actions.push(`
+                        <button class="action-btn action-btn-primary" onclick="submitPrime(${prime.id})">
+                            <i class="fas fa-paper-plane"></i> Soumettre
+                        </button>
+                    `);
+                    break;
+                case 'pending':
+                    if (isAdmin) {
+                        actions.push(`
+                            <button class="action-btn action-btn-success" onclick="approvePrime(${prime.id})">
+                                <i class="fas fa-check"></i> Approuver
+                            </button>
+                            <button class="action-btn action-btn-danger" onclick="rejectPrime(${prime.id})">
+                                <i class="fas fa-times"></i> Rejeter
+                            </button>
+                        `);
+                    }
+                    break;
+                case 'approved':
+                    if (isAdmin) {
+                        actions.push(`
+                            <button class="action-btn action-btn-success" onclick="payPrime(${prime.id})">
+                                <i class="fas fa-money-check"></i> Marquer payée
+                            </button>
+                        `);
+                    }
+                    break;
+            }
+
+            if (isAdmin) {
+                actions.push(`
+                    <button class="action-btn action-btn-secondary" onclick="viewPrimeDetails(${prime.id})">
+                        <i class="fas fa-eye"></i> Détails
+                    </button>
+                `);
+            }
+
+            return actions.join('');
+        }
+
+        // Actions
+        async function submitPrime(id) {
+            try {
+                const response = await fetch(`${API_BASE}/submit/${id}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    showNotification('success', 'Succès', data.message);
+                    loadPrimes();
+                } else {
+                    showNotification('error', 'Erreur', data.error);
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function approvePrime(id) {
+            try {
+                const response = await fetch(`${API_BASE}/approve/${id}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    showNotification('success', 'Succès', 'Prime approuvée');
+                    loadPrimes();
+                    loadStats();
+                } else {
+                    showNotification('error', 'Erreur', data.error);
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function rejectPrime(id) {
+            const reason = prompt('Raison du rejet:');
+            if (!reason) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/reject/${id}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    showNotification('success', 'Succès', 'Prime rejetée');
+                    loadPrimes();
+                } else {
+                    showNotification('error', 'Erreur', data.error);
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function payPrime(id) {
+            try {
+                const response = await fetch(`${API_BASE}/pay/${id}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    showNotification('success', 'Succès', 'Prime marquée comme payée');
+                    loadPrimes();
+                    loadStats();
+                } else {
+                    showNotification('error', 'Erreur', data.error);
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function savePrime() {
+            const form = document.getElementById('newPrimeForm');
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+
+            const data = {
+                user_id: document.getElementById('primeUserId').value,
+                type_id: document.getElementById('primeTypeId').value,
+                amount: document.getElementById('primeAmount').value,
+                period_month: document.getElementById('primePeriod').value?.split('-')[1],
+                period_year: document.getElementById('primePeriod').value?.split('-')[0],
+                justification: document.getElementById('primeJustification').value,
+                performance_score: document.getElementById('primeScore').value
+            };
+
+            try {
+                const response = await fetch(`${API_BASE}/create`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification('success', 'Succès', 'Prime créée avec succès');
+                    closeNewPrimeModal();
+                    loadPrimes();
+                    loadStats();
+                } else {
+                    showNotification('error', 'Erreur', result.error);
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                showNotification('error', 'Erreur', 'Erreur lors de la création');
+            }
+        }
+
+        // UI Functions
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.closest('.tab').classList.add('active');
+
+            if (tab === 'stats') {
+                showStatistics();
+            } else {
+                displayPrimes();
+            }
+        }
+
+        function showNewPrimeModal() {
+            document.getElementById('newPrimeModal').classList.add('active');
+        }
+
+        function closeNewPrimeModal() {
+            document.getElementById('newPrimeModal').classList.remove('active');
+            document.getElementById('newPrimeForm').reset();
+        }
+
+        function populatePrimeTypes() {
+            const select = document.getElementById('primeTypeId');
+            const filter = document.getElementById('filterType');
+
+            select.innerHTML = '<option value="">Sélectionner un type</option>';
+            filter.innerHTML = '<option value="">Tous les types</option>';
+
+            primeTypes.forEach(type => {
+                select.innerHTML += `<option value="${type.id}">${type.name}</option>`;
+                filter.innerHTML += `<option value="${type.id}">${type.name}</option>`;
+            });
+        }
+
+        function populateUsers() {
+            const select = document.getElementById('primeUserId');
+            select.innerHTML = '<option value="">Sélectionner un employé</option>';
+
+            users.forEach(user => {
+                const name = `${user.first_name} ${user.last_name}`;
+                select.innerHTML += `<option value="${user.id}">${name}</option>`;
+            });
+        }
+
+        function updateStatsDisplay(stats) {
+            document.getElementById('totalPaid').textContent = formatAmount(stats.total_paid || 0);
+            document.getElementById('totalPending').textContent = formatAmount(stats.total_pending || 0);
+            document.getElementById('beneficiaries').textContent = stats.beneficiaries || 0;
+            document.getElementById('avgAmount').textContent = formatAmount(stats.avg_amount || 0);
+        }
+
+        function filterPrimes() {
+            // Implement filtering logic
+            loadPrimes();
+        }
+
+        // Utility Functions
+        function formatAmount(amount) {
+            return new Intl.NumberFormat('fr-FR', {
+                style: 'currency',
+                currency: 'EUR'
+            }).format(amount);
+        }
+
+        function formatPeriod(month, year) {
+            if (!month || !year) return 'N/A';
+            const date = new Date(year, month - 1);
+            return date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+        }
+
+        function getStatusLabel(status) {
+            const labels = {
+                'draft': 'Brouillon',
+                'pending': 'En attente',
+                'approved': 'Approuvée',
+                'paid': 'Payée',
+                'rejected': 'Rejetée',
+                'cancelled': 'Annulée'
+            };
+            return labels[status] || status;
+        }
+
+        function adjustColor(color, percent) {
+            // Darken or lighten color
+            const num = parseInt(color.replace('#', ''), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = (num >> 16) + amt;
+            const G = (num >> 8 & 0x00FF) + amt;
+            const B = (num & 0x0000FF) + amt;
+            return '#' + (0x1000000 + (R < 255 ? R < 1 ? 0 : R : 255) * 0x10000 +
+                (G < 255 ? G < 1 ? 0 : G : 255) * 0x100 +
+                (B < 255 ? B < 1 ? 0 : B : 255))
+                .toString(16).slice(1);
+        }
+
+        function showNotification(type, title, message) {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.innerHTML = `
+                <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i>
+                <div>
+                    <strong>${title}</strong>
+                    <p style="margin: 0; font-size: 0.875rem;">${message}</p>
+                </div>
+            `;
+
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.style.animation = 'slideOutRight 0.3s ease';
+                setTimeout(() => notification.remove(), 300);
+            }, 5000);
+        }
+
+        function checkPermissions() {
+            const isStaff = sessionStorage.getItem('is_staff') === 'true';
+            if (!isStaff) {
+                document.getElementById('newPrimeBtn').style.display = 'none';
+                document.getElementById('pendingTab').style.display = 'none';
+            }
+        }
+
+        // Modal close on outside click
+        document.getElementById('newPrimeModal').addEventListener('click', (e) => {
+            if (e.target === e.currentTarget) {
+                closeNewPrimeModal();
+            }
+        });
+    </script>
+</body>
+</html>

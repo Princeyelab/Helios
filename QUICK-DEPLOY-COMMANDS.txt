@@ -1,0 +1,116 @@
+╔══════════════════════════════════════════════════════════════╗
+║   COMMANDES RAPIDES - DÉPLOIEMENT LOGIN SÉCURISÉ EN PROD    ║
+╚══════════════════════════════════════════════════════════════╝
+
+📋 ÉTAPE 1: CONNEXION SSH
+─────────────────────────────────────────────────────────────────
+ssh flyitta@ssh.cluster031.hosting.ovh.net
+# Mot de passe: HelloSwiss2025
+
+
+📋 ÉTAPE 2: NAVIGATION + BACKUP
+─────────────────────────────────────────────────────────────────
+cd /home/flyitta/www/internal/tools/helios/src
+BACKUP_DIR="backup-login-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+cp index.php "$BACKUP_DIR/index.php"
+cp Models/User.php "$BACKUP_DIR/User.php"
+cp Views/login.phtml "$BACKUP_DIR/login.phtml"
+ls -lh "$BACKUP_DIR"
+
+
+📋 ÉTAPE 3: UPLOAD FICHIERS (depuis Windows)
+─────────────────────────────────────────────────────────────────
+# Ouvrir un nouveau terminal Windows (PAS dans SSH)
+cd C:\Users\tarik\Desktop\Helios
+
+scp src/index.php flyitta@ssh.cluster031.hosting.ovh.net:/home/flyitta/www/internal/tools/helios/src/index.php
+
+scp src/Models/User.php flyitta@ssh.cluster031.hosting.ovh.net:/home/flyitta/www/internal/tools/helios/src/Models/User.php
+
+scp src/Views/login.phtml flyitta@ssh.cluster031.hosting.ovh.net:/home/flyitta/www/internal/tools/helios/src/Views/login.phtml
+
+
+📋 ÉTAPE 4: CONFIGURER PASSWORD ADMIN (dans SSH)
+─────────────────────────────────────────────────────────────────
+cat > configure-admin-password.php << 'EOF'
+<?php
+require_once __DIR__ . '/config/database.php';
+
+$db = getDB();
+$email = 'tarik.gilani@fly-it.tech';
+$password = 'password123';
+
+$stmt = $db->prepare("SELECT id FROM users WHERE email = ?");
+$stmt->execute([$email]);
+$user = $stmt->fetch();
+
+if (!$user) die("❌ Compte introuvable\n");
+
+$hash = password_hash($password, PASSWORD_DEFAULT);
+$updateStmt = $db->prepare("UPDATE users SET password_hash = ? WHERE email = ?");
+$updateStmt->execute([$hash, $email]);
+
+echo "✅ Password configuré: $password\n";
+EOF
+
+php configure-admin-password.php
+rm configure-admin-password.php
+
+
+📋 ÉTAPE 5: TESTS DE VALIDATION (dans SSH)
+─────────────────────────────────────────────────────────────────
+
+# Test 1: Page login accessible
+curl -s https://helios.fly-it.tech/login | grep -q "loginForm" && echo "✅ Page login OK" || echo "❌ Erreur"
+
+# Test 2: Backdoor demo bloquée
+curl -s -i -X POST "https://helios.fly-it.tech/login" -d "email=tarik.gilani@fly-it.tech&password=demo" 2>&1 | grep -q "error=invalid" && echo "✅ Backdoor bloquée" || echo "❌ BACKDOOR ACTIVE!"
+
+# Test 3: Login admin
+curl -s -i -X POST "https://helios.fly-it.tech/login" -d "email=tarik.gilani@fly-it.tech&password=password123" -c /tmp/cookies.txt 2>&1 | grep -q "dashboard" && echo "✅ Login OK" || echo "❌ Login échoué"
+
+# Test 4: Dashboard avec session
+curl -s -b /tmp/cookies.txt "https://helios.fly-it.tech/dashboard" | grep -q "Helios" && echo "✅ Dashboard OK" || echo "❌ Session invalide"
+
+# Test 5: Logout
+curl -s -b /tmp/cookies.txt -L "https://helios.fly-it.tech/logout" | grep -q "loginForm" && echo "✅ Logout OK" || echo "❌ Logout échoué"
+
+
+📋 ÉTAPE 6: TEST MANUEL NAVIGATEUR
+─────────────────────────────────────────────────────────────────
+1. Ouvrir https://helios.fly-it.tech/login
+2. Tenter: email=tarik.gilani@fly-it.tech, password=wrong → Erreur ✓
+3. Tenter: email=tarik.gilani@fly-it.tech, password=demo → Erreur ✓
+4. Login: email=tarik.gilani@fly-it.tech, password=password123 → Dashboard ✓
+5. Vérifier dashboard accessible ✓
+6. Cliquer Logout → Retour login ✓
+
+
+📋 SI PROBLÈME: ROLLBACK
+─────────────────────────────────────────────────────────────────
+cd /home/flyitta/www/internal/tools/helios/src
+BACKUP_DIR="backup-login-YYYYMMDD-HHMMSS" # Remplacer timestamp
+cp "$BACKUP_DIR/index.php" index.php
+cp "$BACKUP_DIR/User.php" Models/User.php
+cp "$BACKUP_DIR/login.phtml" Views/login.phtml
+
+
+╔══════════════════════════════════════════════════════════════╗
+║   ✅ CHECKLIST FINALE                                        ║
+╚══════════════════════════════════════════════════════════════╝
+
+[ ] SSH connecté
+[ ] Backup créé
+[ ] 3 fichiers uploadés
+[ ] Password admin configuré
+[ ] Test 1: Page login (✓)
+[ ] Test 2: Backdoor bloquée (✓)
+[ ] Test 3: Login admin (✓)
+[ ] Test 4: Dashboard (✓)
+[ ] Test 5: Logout (✓)
+[ ] Test manuel navigateur (✓)
+
+═══════════════════════════════════════════════════════════════
+Si tous les tests passent → DÉPLOIEMENT RÉUSSI! 🎉
+═══════════════════════════════════════════════════════════════

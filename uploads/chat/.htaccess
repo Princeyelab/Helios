@@ -1,0 +1,13 @@
+# Protection du chat
+Options -Indexes
+Options -ExecCGI
+
+# Bloquer les scripts
+<FilesMatch "\.(php|php3|php4|php5|php7|php8|phtml|pl|py|jsp|asp|sh|cgi|exe|com|bat|cmd)$">
+    Require all denied
+</FilesMatch>
+
+# Autoriser les fichiers média
+<FilesMatch "\.(jpg|jpeg|png|gif|webp|svg|mp4|mp3|wav|pdf|doc|docx|xls|xlsx|zip|txt)$">
+    Require all granted
+</FilesMatch>

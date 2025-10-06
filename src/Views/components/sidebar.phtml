@@ -1,0 +1,532 @@
+<?php
+// Détection de l'environnement - SÉPARATION LOCAL/PROD
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+
+if ($isProduction) {
+    // En PRODUCTION : remonter de 2 niveaux car dans components/
+    require_once __DIR__ . '/../../helpers.php';
+    $BASE_URL = '/internal/tools/helios';
+} else {
+    // En LOCAL : chemin normal (qui marchait avant)
+    if (!function_exists('page_url')) {
+        require_once __DIR__ . '/../helpers.php';
+    }
+    $BASE_URL = '';
+}
+
+// Déterminer le rôle de l'utilisateur
+$isAdmin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ||
+           (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'admin');
+
+// Récupérer la page actuelle pour le marquage actif
+$currentPage = $_SERVER['REQUEST_URI'] ?? '';
+$currentPage = explode('?', $currentPage)[0]; // Retirer les paramètres GET
+$currentPage = rtrim($currentPage, '/'); // Retirer le slash final
+if (empty($currentPage)) $currentPage = '/dashboard';
+?>
+
+<style>
+    /* Variables pour le nombre d'or */
+    :root {
+        --golden-ratio: 1.618;
+        --sidebar-width: 280px;
+        --sidebar-item-height: calc(var(--sidebar-width) / var(--golden-ratio) / 4);
+        --sidebar-padding: calc(var(--sidebar-width) / var(--golden-ratio) / 10);
+
+        /* Palette de couleurs cyan élégante */
+        --cyan-900: #001f2b;
+        --cyan-800: #003047;
+        --cyan-700: #004566;
+        --cyan-600: #005a82;
+        --cyan-500: #0077b6;
+        --cyan-400: #00a8e8;
+        --cyan-300: #00bfff;
+        --cyan-200: #48cae4;
+        --cyan-100: #90e0ef;
+        --cyan-50: #caf0f8;
+
+        /* Ombres élégantes */
+        --shadow-subtle: 0 2px 8px rgba(0, 191, 255, 0.08);
+        --shadow-medium: 0 4px 16px rgba(0, 191, 255, 0.12);
+        --shadow-strong: 0 8px 32px rgba(0, 191, 255, 0.16);
+    }
+
+    /* Sidebar principale */
+    .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        width: var(--sidebar-width);
+        background: linear-gradient(180deg,
+            var(--cyan-900) 0%,
+            var(--cyan-800) 38.2%, /* Nombre d'or */
+            var(--cyan-700) 61.8%, /* Nombre d'or */
+            rgba(0, 69, 102, 0.95) 100%
+        );
+        backdrop-filter: blur(12px);
+        color: rgba(255, 255, 255, 0.95);
+        overflow-y: auto;
+        overflow-x: hidden;
+        z-index: 1040;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 4px 0 24px rgba(0, 31, 43, 0.3);
+    }
+
+    /* Header avec dégradé subtil */
+    .sidebar-header {
+        padding: calc(var(--sidebar-padding) * 1.618);
+        background: linear-gradient(135deg,
+            var(--cyan-800) 0%,
+            var(--cyan-700) 61.8%,
+            var(--cyan-600) 100%
+        );
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        position: relative;
+        overflow: hidden;
+    }
+
+    /* Effet de brillance animé */
+    .sidebar-header::before {
+        content: '';
+        position: absolute;
+        top: -50%;
+        left: -50%;
+        width: 200%;
+        height: 200%;
+        background: linear-gradient(
+            45deg,
+            transparent 30%,
+            rgba(255, 255, 255, 0.05) 50%,
+            transparent 70%
+        );
+        animation: shimmer 8s infinite;
+    }
+
+    @keyframes shimmer {
+        0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+        100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+    }
+
+    /* Logo avec proportion dorée */
+    .sidebar-brand {
+        display: flex;
+        align-items: center;
+        color: white;
+        text-decoration: none;
+        font-size: calc(var(--sidebar-width) / var(--golden-ratio) / 8);
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        position: relative;
+        z-index: 1;
+        transition: all 0.3s ease;
+    }
+
+    .sidebar-brand:hover {
+        transform: translateX(4px);
+        color: var(--cyan-100);
+    }
+
+    .sidebar-brand i {
+        font-size: calc(var(--sidebar-width) / var(--golden-ratio) / 6);
+        margin-right: calc(var(--sidebar-padding) / 1.618);
+        color: var(--cyan-300);
+        filter: drop-shadow(0 2px 4px rgba(0, 191, 255, 0.3));
+        transition: all 0.3s ease;
+    }
+
+    .sidebar-brand:hover i {
+        transform: rotate(15deg) scale(1.1);
+        color: var(--cyan-200);
+    }
+
+    /* Menu avec espacement doré */
+    .sidebar-menu {
+        padding: var(--sidebar-padding) 0;
+    }
+
+    .sidebar-item {
+        margin: calc(var(--sidebar-padding) / 3.236) 0; /* Double nombre d'or */
+        transition: all 0.3s ease;
+    }
+
+    /* Liens avec effet de profondeur */
+    .sidebar-link {
+        display: flex;
+        align-items: center;
+        padding: calc(var(--sidebar-padding) / 1.618) var(--sidebar-padding);
+        color: rgba(255, 255, 255, 0.75);
+        text-decoration: none;
+        font-size: calc(var(--sidebar-width) / var(--golden-ratio) / 12);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        overflow: hidden;
+        border-radius: 0 12px 12px 0;
+        margin-left: 8px;
+    }
+
+    /* Effet de vague au survol */
+    .sidebar-link::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--cyan-400), transparent);
+        opacity: 0;
+        transition: all 0.5s ease;
+    }
+
+    .sidebar-link:hover::after {
+        width: 300%;
+        height: 300%;
+        top: -100%;
+        left: -100%;
+        opacity: 0.1;
+    }
+
+    /* Barre latérale active avec gradient */
+    .sidebar-link::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+        width: 4px;
+        background: linear-gradient(180deg,
+            var(--cyan-300) 0%,
+            var(--cyan-400) 50%,
+            var(--cyan-300) 100%
+        );
+        transform: scaleY(0);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        border-radius: 0 4px 4px 0;
+    }
+
+    .sidebar-link:hover {
+        color: white;
+        background: linear-gradient(90deg,
+            rgba(0, 191, 255, 0.15) 0%,
+            rgba(0, 191, 255, 0.05) 100%
+        );
+        padding-left: calc(var(--sidebar-padding) * 1.2);
+        box-shadow: var(--shadow-subtle);
+    }
+
+    .sidebar-link.active {
+        color: white;
+        background: linear-gradient(90deg,
+            rgba(0, 191, 255, 0.25) 0%,
+            rgba(0, 191, 255, 0.1) 100%
+        );
+        box-shadow: var(--shadow-medium);
+        font-weight: 500;
+    }
+
+    .sidebar-link.active::before,
+    .sidebar-link:hover::before {
+        transform: scaleY(1);
+    }
+
+    /* Icônes avec proportion dorée */
+    .sidebar-link i {
+        width: calc(var(--sidebar-width) / var(--golden-ratio) / 7);
+        margin-right: calc(var(--sidebar-padding) / 1.618);
+        font-size: calc(var(--sidebar-width) / var(--golden-ratio) / 10);
+        transition: all 0.3s ease;
+        opacity: 0.9;
+    }
+
+    .sidebar-link:hover i {
+        transform: scale(1.1);
+        opacity: 1;
+    }
+
+    .sidebar-link.active i {
+        color: var(--cyan-300);
+        filter: drop-shadow(0 0 4px rgba(0, 191, 255, 0.4));
+    }
+
+    /* Sections avec séparateur élégant */
+    .sidebar-section {
+        margin-top: calc(var(--sidebar-padding) * var(--golden-ratio));
+        padding-top: var(--sidebar-padding);
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        position: relative;
+    }
+
+    /* Ornement décoratif pour les sections */
+    .sidebar-section::before {
+        content: '';
+        position: absolute;
+        top: -1px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 61.8%; /* Nombre d'or */
+        height: 1px;
+        background: linear-gradient(90deg,
+            transparent 0%,
+            var(--cyan-400) 50%,
+            transparent 100%
+        );
+    }
+
+    .sidebar-section-title {
+        padding: calc(var(--sidebar-padding) / 2) var(--sidebar-padding);
+        color: rgba(255, 255, 255, 0.4);
+        font-size: calc(var(--sidebar-width) / var(--golden-ratio) / 14);
+        text-transform: uppercase;
+        letter-spacing: 1.618px;
+        font-weight: 600;
+        position: relative;
+    }
+
+    /* Scrollbar personnalisée */
+    .sidebar::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .sidebar::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.1);
+    }
+
+    .sidebar::-webkit-scrollbar-thumb {
+        background: linear-gradient(180deg, var(--cyan-600), var(--cyan-400));
+        border-radius: 3px;
+    }
+
+    .sidebar::-webkit-scrollbar-thumb:hover {
+        background: var(--cyan-300);
+    }
+
+    /* Responsive avec proportion dorée */
+    @media (max-width: 768px) {
+        .sidebar {
+            transform: translateX(-100%);
+            box-shadow: none;
+        }
+
+        .sidebar.active {
+            transform: translateX(0);
+            box-shadow: 4px 0 24px rgba(0, 31, 43, 0.4);
+        }
+    }
+
+    /* Bouton mobile avec nombre d'or */
+    .mobile-toggle {
+        position: fixed;
+        top: calc(var(--sidebar-padding) * var(--golden-ratio));
+        left: calc(var(--sidebar-padding) * var(--golden-ratio));
+        z-index: 1050;
+        background: linear-gradient(135deg, var(--cyan-500), var(--cyan-600));
+        color: white;
+        border: none;
+        border-radius: calc(48px / var(--golden-ratio));
+        width: 48px;
+        height: 48px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: var(--shadow-strong);
+        transition: all 0.3s ease;
+    }
+
+    .mobile-toggle:hover {
+        transform: scale(1.1) rotate(90deg);
+        background: linear-gradient(135deg, var(--cyan-400), var(--cyan-500));
+    }
+
+    @media (max-width: 768px) {
+        .mobile-toggle {
+            display: flex;
+        }
+    }
+
+    /* Animation d'entrée élégante */
+    @keyframes fadeInLeft {
+        from {
+            opacity: 0;
+            transform: translateX(-20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    .sidebar-item {
+        animation: fadeInLeft 0.5s ease-out backwards;
+    }
+
+    .sidebar-item:nth-child(1) { animation-delay: 0.05s; }
+    .sidebar-item:nth-child(2) { animation-delay: 0.1s; }
+    .sidebar-item:nth-child(3) { animation-delay: 0.15s; }
+    .sidebar-item:nth-child(4) { animation-delay: 0.2s; }
+    .sidebar-item:nth-child(5) { animation-delay: 0.25s; }
+    .sidebar-item:nth-child(6) { animation-delay: 0.3s; }
+    .sidebar-item:nth-child(7) { animation-delay: 0.35s; }
+    .sidebar-item:nth-child(8) { animation-delay: 0.4s; }
+</style>
+
+<!-- Sidebar -->
+<aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+        <a href="<?= $BASE_URL ?>/dashboard" class="sidebar-brand">
+            <i class="bi bi-lightning-charge-fill"></i>
+            Helios ESN
+        </a>
+    </div>
+
+    <nav class="sidebar-menu">
+        <!-- Dashboard -->
+        <div class="sidebar-item">
+            <a href="<?= $BASE_URL ?>/dashboard" class="sidebar-link <?= $currentPage === '/dashboard' ? 'active' : '' ?>">
+                <i class="bi bi-speedometer2"></i>
+                <span>Dashboard</span>
+            </a>
+        </div>
+
+        <?php
+// Détection de l'environnement - SÉPARATION LOCAL/PROD
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+
+if ($isProduction) {
+    // En PRODUCTION : remonter de 2 niveaux car dans components/
+    require_once __DIR__ . '/../../helpers.php';
+} else {
+    // En LOCAL : chemin normal (qui marchait avant)
+    if (!function_exists('page_url')) {
+        require_once __DIR__ . '/../helpers.php';
+    }
+} if ($isAdmin): ?>
+            <!-- Section Gestion (Admin Only) -->
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">Gestion</div>
+                <div class="sidebar-item">
+                    <a href="<?= $BASE_URL ?>/users" class="sidebar-link <?= $currentPage === '/users' ? 'active' : '' ?>">
+                        <i class="bi bi-people"></i>
+                        <span>Utilisateurs</span>
+                    </a>
+                </div>
+                <div class="sidebar-item">
+                    <a href="<?= $BASE_URL ?>/clients" class="sidebar-link <?= $currentPage === '/clients' ? 'active' : '' ?>">
+                        <i class="bi bi-building"></i>
+                        <span>Clients</span>
+                    </a>
+                </div>
+                <div class="sidebar-item">
+                    <a href="<?= $BASE_URL ?>/company-settings" class="sidebar-link <?= $currentPage === '/company-settings' ? 'active' : '' ?>"
+                       title="Modifier RIB, logo et informations société">
+                        <i class="bi bi-gear-fill"></i>
+                        <span>Paramètres Société</span>
+                    </a>
+                </div>
+                <div class="sidebar-item">
+                    <a href="<?= $BASE_URL ?>/cra-viewer" class="sidebar-link <?= $currentPage === '/cra-viewer' ? 'active' : '' ?>"
+                       title="Visualiser et gérer les factures générées">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                        <span>Visualiseur Factures</span>
+                    </a>
+                </div>
+            </div>
+        <?php
+// Détection de l'environnement - SÉPARATION LOCAL/PROD
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+
+if ($isProduction) {
+    // En PRODUCTION : remonter de 2 niveaux car dans components/
+    require_once __DIR__ . '/../../helpers.php';
+} else {
+    // En LOCAL : chemin normal (qui marchait avant)
+    if (!function_exists('page_url')) {
+        require_once __DIR__ . '/../helpers.php';
+    }
+} endif; ?>
+
+        <!-- Section Modules -->
+        <div class="sidebar-section">
+            <div class="sidebar-section-title">Modules</div>
+
+            <!-- CRA / Timesheets -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/cra" class="sidebar-link <?= $currentPage === '/cra' ? 'active' : '' ?>">
+                    <i class="bi bi-calendar-check"></i>
+                    <span>CRA<?= !$isAdmin ? ' / Agenda' : ' / Timesheets' ?></span>
+                </a>
+            </div>
+
+            <!-- Documents -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/documents" class="sidebar-link <?= $currentPage === '/documents' ? 'active' : '' ?>">
+                    <i class="bi bi-file-earmark-text"></i>
+                    <span>Documents</span>
+                </a>
+            </div>
+
+            <!-- Formations -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/formations" class="sidebar-link <?= $currentPage === '/formations' ? 'active' : '' ?>">
+                    <i class="bi bi-mortarboard"></i>
+                    <span>Formations</span>
+                </a>
+            </div>
+
+            <!-- Chat -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/chat" class="sidebar-link <?= $currentPage === '/chat' ? 'active' : '' ?>">
+                    <i class="bi bi-chat-dots"></i>
+                    <span>Chat</span>
+                </a>
+            </div>
+
+            <!-- Organigramme -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/organigramme" class="sidebar-link <?= $currentPage === '/organigramme' ? 'active' : '' ?>">
+                    <i class="bi bi-diagram-3"></i>
+                    <span>Organigramme</span>
+                </a>
+            </div>
+
+            <!-- Primes -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/primes" class="sidebar-link <?= $currentPage === '/primes' ? 'active' : '' ?>">
+                    <i class="bi bi-gift"></i>
+                    <span>Primes</span>
+                </a>
+            </div>
+
+            <!-- Demandes / Demandes spéciales -->
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/requests" class="sidebar-link <?= $currentPage === '/requests' ? 'active' : '' ?>">
+                    <i class="bi bi-inbox"></i>
+                    <span><?= $isAdmin ? 'Demandes' : 'Demandes spéciales' ?></span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Section Mon Compte -->
+        <div class="sidebar-section">
+            <div class="sidebar-section-title">Mon Compte</div>
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/profile" class="sidebar-link <?= $currentPage === '/profile' ? 'active' : '' ?>">
+                    <i class="bi bi-person-circle"></i>
+                    <span>Profil</span>
+                </a>
+            </div>
+            <div class="sidebar-item">
+                <a href="<?= $BASE_URL ?>/logout" class="sidebar-link <?= $currentPage === '/logout' ? 'active' : '' ?>">
+                    <i class="bi bi-box-arrow-left"></i>
+                    <span>Déconnexion</span>
+                </a>
+            </div>
+        </div>
+    </nav>
+</aside>
+
+<!-- Mobile Toggle Button -->
+<button class="mobile-toggle" onclick="document.getElementById('sidebar').classList.toggle('active')">
+    <i class="bi bi-list"></i>
+</button>

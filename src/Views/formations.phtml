@@ -1,0 +1,1288 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Formations - Helios ESN';
+$activePage = 'formations';
+$includeCharts = true;
+
+// Module header configuration
+$moduleTitle = 'Formations';
+$moduleIcon = 'bi-mortarboard-fill';
+$moduleActions = '
+    <button class="btn btn-primary-glass" onclick="openAddFormationModal()">
+        <i class="bi bi-plus-circle"></i> Nouvelle Formation
+    </button>
+    <button class="btn btn-glass" onclick="viewAllTrainings()">
+        <i class="bi bi-grid-3x3-gap"></i> Catalogue Complet
+    </button>
+';
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+// Start output buffering for content
+ob_start();
+?>
+
+<!-- Page specific styles -->
+<style>
+    /* Global background styling */
+    body {
+        background: linear-gradient(180deg,
+            #001f2b 0%,
+            #003047 38.2%,
+            #004566 61.8%,
+            rgba(0, 69, 102, 0.95) 100%
+        );
+        color: white;
+    }
+
+    /* Animation for cards */
+    @keyframes fadeInScale {
+        from {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    .animate-in {
+        animation: fadeInScale 0.6s ease-out forwards;
+    }
+
+    /* KPI Cards Styling */
+    .kpi-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 24px;
+        text-align: center;
+        transition: all 0.3s ease;
+        color: white;
+    }
+
+    .kpi-card:hover {
+        transform: translateY(-5px);
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .kpi-icon {
+        width: 60px;
+        height: 60px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 16px;
+        font-size: 24px;
+        color: white;
+    }
+
+    .kpi-value {
+        font-size: 32px;
+        font-weight: 700;
+        color: white;
+        margin-bottom: 8px;
+    }
+
+    .kpi-label {
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.8);
+        font-weight: 500;
+    }
+
+    /* Chart and Table Cards */
+    .chart-card, .table-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 24px;
+        transition: all 0.3s ease;
+        color: white;
+    }
+
+    .chart-card:hover, .table-card:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .chart-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 24px;
+    }
+
+    .chart-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: white;
+        margin-bottom: 4px;
+    }
+
+    .chart-subtitle {
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.7);
+        margin: 0;
+    }
+
+    .chart-actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    .chart-action-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 10px;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+
+    .chart-action-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+        transform: scale(1.05);
+    }
+
+    /* Search Container */
+    .search-container {
+        position: relative;
+        margin-bottom: 20px;
+    }
+
+    .search-icon {
+        position: absolute;
+        left: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 16px;
+    }
+
+    .search-input {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 12px 16px 12px 48px;
+        width: 100%;
+        color: white;
+        font-size: 14px;
+        transition: all 0.3s ease;
+    }
+
+    .search-input::placeholder {
+        color: rgba(255, 255, 255, 0.5);
+    }
+
+    .search-input:focus {
+        outline: none;
+        border-color: rgba(255, 255, 255, 0.4);
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    /* Filter Pills */
+    .filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .filter-pill {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 20px;
+        padding: 8px 16px;
+        color: rgba(255, 255, 255, 0.8);
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .filter-pill:hover {
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+    }
+
+    .filter-pill.active {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+        border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Course Cards */
+    .course-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 24px;
+        height: 100%;
+        transition: all 0.3s ease;
+        color: white;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .course-card:hover {
+        transform: translateY(-5px);
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .course-header {
+        margin-bottom: 20px;
+    }
+
+    .course-icon {
+        width: 50px;
+        height: 50px;
+        border-radius: 12px;
+        background: var(--course-color);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 20px;
+        margin-bottom: 16px;
+    }
+
+    .course-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: white;
+        margin-bottom: 8px;
+        line-height: 1.3;
+    }
+
+    .course-provider {
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.7);
+        margin: 0;
+    }
+
+    .course-meta {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+
+    .course-meta-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.8);
+    }
+
+    .course-meta-item i {
+        font-size: 12px;
+    }
+
+    .course-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .course-tag {
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 500;
+    }
+
+    .course-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: auto;
+    }
+
+    .btn-course {
+        border: none;
+        border-radius: 10px;
+        padding: 10px 16px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        text-decoration: none;
+    }
+
+    .btn-course-primary {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .btn-course-primary:hover {
+        background: rgba(255, 255, 255, 0.3);
+        transform: scale(1.02);
+    }
+
+    .btn-course-secondary {
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-course-secondary:hover {
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+    }
+
+    /* Platform Cards */
+    .platform-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        transition: all 0.3s ease;
+        color: white;
+    }
+
+    .platform-card:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.2);
+        transform: translateY(-3px);
+    }
+
+    .platform-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 18px;
+    }
+
+    .platform-card h5 {
+        color: white;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .platform-tags .badge {
+        font-size: 11px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        margin-right: 6px;
+    }
+
+    /* Table Styling */
+    .table-premium {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        color: white;
+    }
+
+    .table-premium th {
+        background: rgba(255, 255, 255, 0.08);
+        color: white;
+        font-weight: 600;
+        font-size: 14px;
+        padding: 16px;
+        border: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .table-premium th:first-child {
+        border-top-left-radius: 12px;
+    }
+
+    .table-premium th:last-child {
+        border-top-right-radius: 12px;
+    }
+
+    .table-premium td {
+        padding: 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        color: white;
+    }
+
+    .table-premium tr:hover {
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Progress Bar */
+    .progress-custom {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        height: 8px;
+        overflow: hidden;
+    }
+
+    .progress-bar-custom {
+        background: linear-gradient(90deg, #4facfe, #00f2fe);
+        height: 100%;
+        border-radius: 10px;
+        transition: width 1s ease;
+    }
+
+    /* Avatar */
+    .avatar-sm {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: 600;
+        font-size: 14px;
+    }
+
+    /* Badges */
+    .badge {
+        font-size: 12px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-weight: 500;
+    }
+
+    .bg-warning {
+        background-color: rgba(255, 193, 7, 0.9) !important;
+        color: #000;
+    }
+
+    .bg-primary {
+        background-color: rgba(13, 110, 253, 0.9) !important;
+        color: white;
+    }
+
+    /* Button Styling */
+    .btn-outline-primary {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: white;
+        border-radius: 8px;
+        padding: 6px 12px;
+        transition: all 0.3s ease;
+    }
+
+    .btn-outline-primary:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.3);
+        color: white;
+    }
+
+    /* Text Colors */
+    .text-muted {
+        color: rgba(255, 255, 255, 0.6) !important;
+    }
+
+    .fw-semibold {
+        color: white;
+    }
+
+    /* Links */
+    a.text-decoration-none {
+        color: inherit;
+    }
+
+    a.text-decoration-none:hover {
+        color: inherit;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+        .course-meta {
+            gap: 12px;
+        }
+
+        .filter-pills {
+            gap: 8px;
+        }
+
+        .course-actions {
+            flex-direction: column;
+        }
+
+        .btn-course {
+            justify-content: center;
+        }
+    }
+</style>
+
+
+
+<!-- Statistics Cards - KPI Cards like dashboard -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                <i class="bi bi-book"></i>
+            </div>
+            <div class="kpi-value">248</div>
+            <div class="kpi-label">Formations disponibles</div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                <i class="bi bi-people"></i>
+            </div>
+            <div class="kpi-value">42</div>
+            <div class="kpi-label">Consultants en formation</div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                <i class="bi bi-award"></i>
+            </div>
+            <div class="kpi-value">156</div>
+            <div class="kpi-label">Certifications obtenues</div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                <i class="bi bi-clock-history"></i>
+            </div>
+            <div class="kpi-value">1,250h</div>
+            <div class="kpi-label">Heures de formation</div>
+        </div>
+    </div>
+</div>
+
+<!-- Search and Filters -->
+<div class="chart-card mb-4">
+    <div class="search-container">
+        <i class="bi bi-search search-icon"></i>
+        <input type="text" class="search-input" id="formationSearchInput" placeholder="Rechercher une formation..." onkeypress="handleSearchKeyPress(event)">
+        <button class="btn btn-sm btn-primary-glass" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);" onclick="searchExternalFormations()">
+            <i class="bi bi-box-arrow-up-right"></i> Rechercher en ligne
+        </button>
+    </div>
+
+    <div class="filter-pills">
+        <button class="filter-pill active" onclick="filterCourses('all')">Toutes</button>
+        <button class="filter-pill" onclick="filterCourses('web')">Développement Web</button>
+        <button class="filter-pill" onclick="filterCourses('cloud')">Cloud & DevOps</button>
+        <button class="filter-pill" onclick="filterCourses('data')">Data & IA</button>
+        <button class="filter-pill" onclick="filterCourses('mobile')">Mobile</button>
+        <button class="filter-pill" onclick="filterCourses('security')">Cybersécurité</button>
+        <button class="filter-pill" onclick="filterCourses('agile')">Agile & Management</button>
+    </div>
+</div>
+
+<!-- Free IT Courses Section -->
+<div class="chart-card mb-4">
+    <div class="chart-header">
+        <div>
+            <h5 class="chart-title">
+                <i class="bi bi-star-fill text-warning me-2"></i>
+                Formations IT Gratuites Recommandées
+            </h5>
+            <p class="chart-subtitle">Sélection de formations gratuites et certifiantes</p>
+        </div>
+        <div class="chart-actions">
+            <button class="chart-action-btn" onclick="openAddFormationModal()" title="Nouvelle Formation">
+                <i class="bi bi-plus-circle"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- FreeCodeCamp Courses -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #0a0e27; --course-color-end: #1b1f3a;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-code-slash"></i>
+                    </div>
+                    <h5 class="course-title">Full Stack Web Development</h5>
+                    <p class="course-provider">freeCodeCamp</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 3000h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Débutant
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> EN
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">HTML/CSS</span>
+                        <span class="course-tag">JavaScript</span>
+                        <span class="course-tag">React</span>
+                        <span class="course-tag">Node.js</span>
+                    </div>
+                    <p class="text-muted small mb-3">Parcours complet avec 6 certifications professionnelles gratuites</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://www.freecodecamp.org/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Coursera Google IT -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #4285f4; --course-color-end: #34a853;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-google"></i>
+                    </div>
+                    <h5 class="course-title">Google IT Support Professional</h5>
+                    <p class="course-provider">Coursera (Google)</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 6 mois
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Débutant
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> FR
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">Support IT</span>
+                        <span class="course-tag">Réseaux</span>
+                        <span class="course-tag">Sécurité</span>
+                    </div>
+                    <p class="text-muted small mb-3">Certification professionnelle Google - Audit gratuit disponible</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://www.coursera.org/professional-certificates/google-it-support', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- The Odin Project -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #ce973e; --course-color-end: #a87832;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-lightning-charge"></i>
+                    </div>
+                    <h5 class="course-title">Full Stack JavaScript</h5>
+                    <p class="course-provider">The Odin Project</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 1000h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Intermédiaire
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> EN
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">JavaScript</span>
+                        <span class="course-tag">React</span>
+                        <span class="course-tag">Node.js</span>
+                        <span class="course-tag">MongoDB</span>
+                    </div>
+                    <p class="text-muted small mb-3">Curriculum open source avec projets pratiques</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://www.theodinproject.com/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CS50 Harvard -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #a51c30; --course-color-end: #8b1528;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-mortarboard"></i>
+                    </div>
+                    <h5 class="course-title">CS50: Introduction to Computer Science</h5>
+                    <p class="course-provider">Harvard University (edX)</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 12 semaines
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Débutant
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> EN/FR
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">C</span>
+                        <span class="course-tag">Python</span>
+                        <span class="course-tag">SQL</span>
+                        <span class="course-tag">Algorithmes</span>
+                    </div>
+                    <p class="text-muted small mb-3">Cours universitaire complet gratuit avec certificat vérifié optionnel</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://cs50.harvard.edu/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kubernetes Course -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #326ce5; --course-color-end: #2856b6;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-box"></i>
+                    </div>
+                    <h5 class="course-title">Kubernetes Basics</h5>
+                    <p class="course-provider">Kubernetes.io</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 6h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Intermédiaire
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> Multi
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">K8s</span>
+                        <span class="course-tag">DevOps</span>
+                        <span class="course-tag">Containers</span>
+                        <span class="course-tag">Cloud</span>
+                    </div>
+                    <p class="text-muted small mb-3">Tutoriel interactif officiel avec environnement de pratique</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://kubernetes.io/docs/tutorials/kubernetes-basics/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- AWS Training -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #ff9900; --course-color-end: #ec7211;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-cloud"></i>
+                    </div>
+                    <h5 class="course-title">AWS Cloud Practitioner Essentials</h5>
+                    <p class="course-provider">AWS Training</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 6h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Débutant
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> FR
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">AWS</span>
+                        <span class="course-tag">Cloud</span>
+                        <span class="course-tag">Architecture</span>
+                    </div>
+                    <p class="text-muted small mb-3">Formation officielle AWS gratuite pour la certification Cloud Practitioner</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://aws.amazon.com/training/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fast.ai Deep Learning -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #ee5a24; --course-color-end: #c44133;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-cpu"></i>
+                    </div>
+                    <h5 class="course-title">Practical Deep Learning for Coders</h5>
+                    <p class="course-provider">fast.ai</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 30h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Intermédiaire
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> EN
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">Deep Learning</span>
+                        <span class="course-tag">PyTorch</span>
+                        <span class="course-tag">IA</span>
+                        <span class="course-tag">Python</span>
+                    </div>
+                    <p class="text-muted small mb-3">Approche pratique du deep learning, aucun PhD requis</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://course.fast.ai/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MIT OpenCourseWare -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #750014; --course-color-end: #a31f34;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-diagram-3"></i>
+                    </div>
+                    <h5 class="course-title">Introduction to Algorithms</h5>
+                    <p class="course-provider">MIT OpenCourseWare</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 40h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Avancé
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> EN
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">Algorithmes</span>
+                        <span class="course-tag">Data Structures</span>
+                        <span class="course-tag">Complexité</span>
+                    </div>
+                    <p class="text-muted small mb-3">Cours MIT complet avec vidéos, exercices et examens</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://ocw.mit.edu/', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Codecademy Free Courses -->
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="course-card" style="--course-color: #1f4287; --course-color-end: #278ea5;">
+                <div class="course-header">
+                    <div class="course-icon">
+                        <i class="bi bi-terminal"></i>
+                    </div>
+                    <h5 class="course-title">Learn Python 3</h5>
+                    <p class="course-provider">Codecademy</p>
+                </div>
+                <div class="course-body">
+                    <div class="course-meta">
+                        <div class="course-meta-item">
+                            <i class="bi bi-clock"></i> 25h
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-bar-chart"></i> Débutant
+                        </div>
+                        <div class="course-meta-item">
+                            <i class="bi bi-translate"></i> EN
+                        </div>
+                    </div>
+                    <div class="course-tags">
+                        <span class="course-tag">Python</span>
+                        <span class="course-tag">Programmation</span>
+                        <span class="course-tag">Scripting</span>
+                    </div>
+                    <p class="text-muted small mb-3">Cours interactif Python avec exercices pratiques</p>
+                    <div class="course-actions">
+                        <button class="btn-course btn-course-primary" onclick="window.open('https://www.codecademy.com/learn/learn-python-3', '_blank')">
+                            <i class="bi bi-play-fill"></i> Commencer
+                        </button>
+                        <button class="btn-course btn-course-secondary">
+                            <i class="bi bi-bookmark"></i> Sauvegarder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Platforms Section -->
+<div class="chart-card mb-4">
+    <div class="chart-header">
+        <div>
+            <h5 class="chart-title">
+                <i class="bi bi-globe me-2"></i>
+                Plateformes de Formation Partenaires
+            </h5>
+            <p class="chart-subtitle">Accès à des plateformes premium</p>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-3 col-sm-6 mb-3">
+            <a href="https://www.udemy.com/business/" target="_blank" class="text-decoration-none">
+                <div class="platform-card p-4 h-100">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="platform-icon" style="background: linear-gradient(135deg, #A240FF, #8B1FFF);">
+                            <i class="bi bi-play-circle-fill"></i>
+                        </div>
+                        <h5 class="mb-0 ms-3">Udemy Business</h5>
+                    </div>
+                    <p class="text-muted small mb-2">+25 000 cours techniques</p>
+                    <div class="platform-tags">
+                        <span class="badge" style="background: rgba(162, 64, 255, 0.15); color: #8B1FFF;">Dev</span>
+                        <span class="badge" style="background: rgba(162, 64, 255, 0.15); color: #8B1FFF;">Cloud</span>
+                        <span class="badge" style="background: rgba(162, 64, 255, 0.15); color: #8B1FFF;">Data</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-md-3 col-sm-6 mb-3">
+            <a href="https://www.pluralsight.com/" target="_blank" class="text-decoration-none">
+                <div class="platform-card p-4 h-100">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="platform-icon" style="background: linear-gradient(135deg, #F23877, #E91E63);">
+                            <i class="bi bi-code-slash"></i>
+                        </div>
+                        <h5 class="mb-0 ms-3">Pluralsight</h5>
+                    </div>
+                    <p class="text-muted small mb-2">Expertise technique avancée</p>
+                    <div class="platform-tags">
+                        <span class="badge" style="background: rgba(242, 56, 119, 0.15); color: #E91E63;">DevOps</span>
+                        <span class="badge" style="background: rgba(242, 56, 119, 0.15); color: #E91E63;">Security</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-md-3 col-sm-6 mb-3">
+            <a href="https://www.linkedin.com/learning/" target="_blank" class="text-decoration-none">
+                <div class="platform-card p-4 h-100">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="platform-icon" style="background: linear-gradient(135deg, #0A66C2, #084E96);">
+                            <i class="bi bi-linkedin"></i>
+                        </div>
+                        <h5 class="mb-0 ms-3">LinkedIn Learning</h5>
+                    </div>
+                    <p class="text-muted small mb-2">Formations professionnelles</p>
+                    <div class="platform-tags">
+                        <span class="badge" style="background: rgba(10, 102, 194, 0.15); color: #084E96;">Business</span>
+                        <span class="badge" style="background: rgba(10, 102, 194, 0.15); color: #084E96;">Tech</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-md-3 col-sm-6 mb-3">
+            <a href="https://openclassrooms.com/" target="_blank" class="text-decoration-none">
+                <div class="platform-card p-4 h-100">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="platform-icon" style="background: linear-gradient(135deg, #7451EB, #5E3CC4);">
+                            <i class="bi bi-book"></i>
+                        </div>
+                        <h5 class="mb-0 ms-3">OpenClassrooms</h5>
+                    </div>
+                    <p class="text-muted small mb-2">Parcours diplômants FR</p>
+                    <div class="platform-tags">
+                        <span class="badge" style="background: rgba(116, 81, 235, 0.15); color: #5E3CC4;">Diplômes</span>
+                        <span class="badge" style="background: rgba(116, 81, 235, 0.15); color: #5E3CC4;">Projets</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Current Trainings Section -->
+<div class="table-card">
+    <div class="chart-header">
+        <div>
+            <h5 class="chart-title">
+                <i class="bi bi-person-workspace me-2"></i>
+                Formations en Cours
+            </h5>
+            <p class="chart-subtitle">Suivi des formations en cours</p>
+        </div>
+        <div class="chart-actions">
+            <button class="chart-action-btn" onclick="viewAllTrainings()" title="Voir tout">
+                <i class="bi bi-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table-premium">
+            <thead>
+                <tr>
+                    <th>Consultant</th>
+                    <th>Formation</th>
+                    <th>Plateforme</th>
+                    <th>Progression</th>
+                    <th>Date fin prévue</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <div class="avatar-sm me-2" style="background: linear-gradient(180deg, #001f2b 0%, #003047 38.2%, #004566 61.8%, rgba(0, 69, 102, 0.95) 100%); width: 35px; height: 35px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600;">
+                                JD
+                            </div>
+                            <div>
+                                <div class="fw-semibold">Jean Dupont</div>
+                                <small class="text-muted">Développeur Senior</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">AWS Solutions Architect</div>
+                        <small class="text-muted">Certification</small>
+                    </td>
+                    <td><span class="badge bg-warning">AWS Training</span></td>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <div class="progress-custom flex-grow-1 me-2" style="width: 100px;">
+                                <div class="progress-bar-custom" style="width: 75%;"></div>
+                            </div>
+                            <small class="text-muted">75%</small>
+                        </div>
+                    </td>
+                    <td>15 Jan 2025</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <div class="avatar-sm me-2" style="background: linear-gradient(135deg, #48bb78, #38a169); width: 35px; height: 35px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600;">
+                                SM
+                            </div>
+                            <div>
+                                <div class="fw-semibold">Sophie Martin</div>
+                                <small class="text-muted">Data Analyst</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">Machine Learning Specialization</div>
+                        <small class="text-muted">Coursera</small>
+                    </td>
+                    <td><span class="badge bg-primary">Coursera</span></td>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <div class="progress-custom flex-grow-1 me-2" style="width: 100px;">
+                                <div class="progress-bar-custom" style="width: 45%;"></div>
+                            </div>
+                            <small class="text-muted">45%</small>
+                        </div>
+                    </td>
+                    <td>28 Fév 2025</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Page specific scripts -->
+<?php
+require_once __DIR__ . '/../helpers.php';
+$pageScripts = <<<'JS'
+    // Filter courses
+    function filterCourses(category) {
+        // Update active pill
+        document.querySelectorAll('.filter-pill').forEach(pill => {
+            pill.classList.remove('active');
+        });
+        event.target.classList.add('active');
+
+        // Filter logic would go here
+        console.log('Filtering courses by:', category);
+    }
+
+    // Search functionality
+    // Local search functionality
+    document.querySelector('.search-input')?.addEventListener('input', function(e) {
+        const searchTerm = e.target.value.toLowerCase();
+        filterLocalFormations(searchTerm);
+    });
+
+    // Filter local formations based on search term
+    function filterLocalFormations(searchTerm) {
+        const cards = document.querySelectorAll('.course-card');
+        cards.forEach(card => {
+            const title = card.querySelector('.course-title')?.textContent.toLowerCase() || '';
+            const description = card.querySelector('.course-description')?.textContent.toLowerCase() || '';
+            const category = card.querySelector('.course-level')?.textContent.toLowerCase() || '';
+
+            if (title.includes(searchTerm) || description.includes(searchTerm) || category.includes(searchTerm)) {
+                card.style.display = '';
+            } else {
+                card.style.display = 'none';
+            }
+        });
+    }
+
+    // Search external formations
+    async function searchExternalFormations() {
+        const searchTerm = document.getElementById('formationSearchInput').value.trim();
+        if (searchTerm) {
+            // Open multiple platforms in new tabs for comprehensive search
+            const platforms = [
+                `https://www.coursera.org/search?query=${encodeURIComponent(searchTerm)}`,
+                `https://www.udemy.com/courses/search/?q=${encodeURIComponent(searchTerm)}`,
+                `https://www.linkedin.com/learning/search?keywords=${encodeURIComponent(searchTerm)}`
+            ];
+
+            // Ask user which platform they prefer
+            const platformChoice = await GlassNotification.showConfirm('Voulez-vous rechercher sur Coursera?', 'Coursera', 'Udemy');
+
+            if (platformChoice) {
+                window.open(platforms[0], '_blank');
+            } else {
+                window.open(platforms[1], '_blank');
+            }
+        } else {
+            GlassNotification.showAlert('Veuillez entrer un terme de recherche');
+        }
+    }
+
+    // Handle Enter key press
+    function handleSearchKeyPress(event) {
+        if (event.key === 'Enter') {
+            searchExternalFormations();
+        }
+    }
+
+    // Open modal for new formation
+    function openAddFormationModal() {
+        // Modal logic
+        GlassNotification.showAlert('Ouverture du formulaire de nouvelle formation');
+    }
+
+    // View all trainings
+    function viewAllTrainings() {
+        // Navigation logic
+        console.log('View all trainings');
+    }
+
+    // Initialize tooltips
+    document.addEventListener('DOMContentLoaded', function() {
+        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+        tooltipTriggerList.map(function (tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl);
+        });
+    });
+
+    // Animate stats on scroll
+    const observerOptions = {
+        threshold: 0.5,
+        rootMargin: '0px'
+    };
+
+    const observer = new IntersectionObserver(function(entries) {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                // Animate progress bars
+                entry.target.querySelectorAll('.progress-bar-custom').forEach(bar => {
+                    const width = bar.style.width;
+                    bar.style.width = '0%';
+                    setTimeout(() => {
+                        bar.style.width = width;
+                    }, 100);
+                });
+            }
+        });
+    }, observerOptions);
+
+    document.querySelectorAll('.stat-card').forEach(card => {
+        observer.observe(card);
+    });
+JS;
+?>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

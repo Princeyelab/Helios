@@ -1,0 +1,13 @@
+# Protection du dossier storage
+# Bloquer tout accès direct aux fichiers
+
+Options -Indexes
+Options -ExecCGI
+
+# Bloquer tous les accès directs
+Require all denied
+
+# Bloquer l'exécution de scripts
+<FilesMatch "\.(php|php3|php4|php5|php7|php8|phtml|pl|py|jsp|asp|sh|cgi|exe|com|bat|cmd)$">
+    Require all denied
+</FilesMatch>

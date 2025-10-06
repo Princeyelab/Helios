@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo $title ?? 'Helios ESN'; ?></title>
+
+    <!-- Bootstrap & Icons -->
+    <link href="<?= asset_url('css/bootstrap.min.css') ?>" rel="stylesheet">
+    <link href="<?= asset_url('css/bootstrap-icons.min.css') ?>" rel="stylesheet">
+
+    <!-- Glassmorphism Design System -->
+    <link href="<?php echo asset_url('css/glassmorphism.css'); ?>" rel="stylesheet">
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Chart.js for data visualization -->
+    <?php if ($includeCharts ?? false): ?>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <?php endif; ?>
+
+    <!-- App.js with GlassNotification class -->
+    <script src="<?php echo asset_url('js/app.js'); ?>"></script>
+
+    <style>
+        /* Body background with sidebar gradient */
+        body {
+            background: linear-gradient(180deg,
+                #001f2b 0%,        /* cyan-900 */
+                #003047 38.2%,     /* cyan-800 - Nombre d'or */
+                #004566 61.8%,     /* cyan-700 - Nombre d'or */
+                rgba(0, 69, 102, 0.95) 100%
+            );
+            min-height: 100vh;
+            background-attachment: fixed;
+        }
+
+        /* Main Content with Sidebar */
+        .main-wrapper {
+            margin-left: 280px;
+            min-height: 100vh;
+            transition: margin-left 0.3s ease;
+        }
+
+        .top-navbar {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 999;
+            color: white;
+        }
+
+        .top-navbar h2, .top-navbar small {
+            color: rgba(255, 255, 255, 0.95) !important;
+        }
+
+        /* Increase opacity for all titles and headings */
+        h1, h2, h3, h4, h5, h6 {
+            color: rgba(255, 255, 255, 0.95) !important;
+        }
+
+        .text-muted {
+            color: rgba(255, 255, 255, 0.7) !important;
+        }
+
+        p, span, div {
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .navbar-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .navbar-search {
+            flex: 1;
+            max-width: 400px;
+        }
+
+        .navbar-search input {
+            background: rgba(0, 0, 0, 0.05);
+            border: none;
+            border-radius: 10px;
+            padding: 0.5rem 1rem;
+            width: 100%;
+        }
+
+        .navbar-user {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--accent-alt));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+        }
+
+
+        /* Floating shapes background */
+        .floating-shape {
+            position: fixed;
+            opacity: 0.03;
+            animation: float 20s infinite ease-in-out;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .shape-1 {
+            width: 300px;
+            height: 300px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-alt));
+            border-radius: 50%;
+            top: -150px;
+            right: -150px;
+            animation-duration: 25s;
+        }
+
+        .shape-2 {
+            width: 200px;
+            height: 200px;
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary-light));
+            border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%;
+            bottom: -100px;
+            left: -100px;
+            animation-duration: 30s;
+            animation-delay: 5s;
+        }
+
+        @keyframes float {
+            0%, 100% {
+                transform: translateY(0) rotate(0deg);
+            }
+            50% {
+                transform: translateY(-50px) rotate(180deg);
+            }
+        }
+
+        /* Page Header avec le même design que les KPIs */
+        .page-header-glassmorphism {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 1.75rem;
+            margin-bottom: 1.5rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .page-header-glassmorphism::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .page-header-glassmorphism:hover::before {
+            opacity: 1;
+        }
+
+        .page-header-glassmorphism:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Assurer la visibilité du texte dans le header */
+        .page-header-glassmorphism h1,
+        .page-header-glassmorphism h2,
+        .page-header-glassmorphism h3,
+        .page-header-glassmorphism h4,
+        .page-header-glassmorphism h5,
+        .page-header-glassmorphism h6 {
+            color: rgba(255, 255, 255, 0.95) !important;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .page-header-glassmorphism p,
+        .page-header-glassmorphism .text-muted {
+            color: rgba(255, 255, 255, 0.7) !important;
+        }
+
+        .page-header-glassmorphism .btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.9);
+            transition: all 0.3s ease;
+        }
+
+        .page-header-glassmorphism .btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        /* Notification Button - KPI Style */
+        .notification-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            font-size: 1.2rem;
+            margin-right: 1rem;
+        }
+
+        .notification-btn:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2);
+        }
+
+        .notification-btn i {
+            background: linear-gradient(135deg, #dc3545, #c82333);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .notification-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: linear-gradient(135deg, #dc3545, #c82333);
+            color: white;
+            font-size: 0.65rem;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 10px;
+            min-width: 18px;
+            text-align: center;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+
+    <!-- Page Specific Styles -->
+    <?php if (isset($pageStyles)): ?>
+    <style><?php echo $pageStyles; ?></style>
+    <?php endif; ?>
+</head>
+<body>
+    <!-- Floating Background Shapes -->
+    <div class="floating-shape shape-1"></div>
+    <div class="floating-shape shape-2"></div>
+
+    <?php include __DIR__ . '/components/sidebar.phtml'; ?>
+
+    <!-- Impersonate Warning Banner -->
+    <?php if (isset($_SESSION['is_impersonating']) && $_SESSION['is_impersonating']): ?>
+    <div style="
+        position: fixed;
+        top: 0;
+        left: 280px;
+        right: 0;
+        background: linear-gradient(90deg, #ff6b6b, #ee5a24);
+        color: white;
+        padding: 12px 20px;
+        z-index: 9998;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-shadow: 0 2px 10px rgba(238, 90, 36, 0.3);
+        animation: slideDown 0.3s ease-out;
+    ">
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <i class="bi bi-exclamation-triangle-fill" style="font-size: 1.2rem;"></i>
+            <span style="font-weight: 500;">
+                Mode Impersonate actif - Connecté en tant que <?= htmlspecialchars($_SESSION['user_name'] ?? '') ?>
+            </span>
+        </div>
+        <button onclick="stopImpersonate()" style="
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 6px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s;
+        " onmouseover="this.style.background='rgba(255,255,255,0.3)'" onmouseout="this.style.background='rgba(255,255,255,0.2)'">
+            <i class="bi bi-x-circle me-1"></i> Arrêter l'impersonate
+        </button>
+    </div>
+
+    <script>
+        async function stopImpersonate() {
+            const confirmed = await GlassNotification.showConfirm(
+                'Voulez-vous revenir à votre compte administrateur ?',
+                'Revenir',
+                'Annuler'
+            );
+
+            if (confirmed) {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/stopImpersonate', {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    window.location.href = data.redirect || '/users';
+                }
+            }
+        }
+    </script>
+    <?php endif; ?>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper" <?= (isset($_SESSION['is_impersonating']) && $_SESSION['is_impersonating']) ? 'style="margin-top: 50px;"' : '' ?>>
+        <!-- Top Navbar removed - using module-header component instead -->
+
+        <!-- Page Content -->
+        <div class="container-fluid py-4">
+            <!-- Page Header -->
+            <?php if (isset($pageHeader)): ?>
+            <div class="page-header-glassmorphism" style="animation: fadeInUp 0.6s ease-out;">
+                <?php echo $pageHeader; ?>
+            </div>
+            <?php endif; ?>
+
+            <!-- Main Content -->
+            <?php echo $content ?? ''; ?>
+        </div>
+    </div>
+
+    <!-- Notification Toast Container -->
+    <div id="toastContainer" style="position: fixed; top: 20px; right: 20px; z-index: 9999;"></div>
+
+    <!-- Bootstrap JS -->
+    <script src="<?= asset_url('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+
+    <!-- Core JavaScript Functions -->
+    <script>
+        // Toggle Sidebar for Mobile
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('active');
+        }
+
+        // Close sidebar on mobile when clicking outside
+        document.addEventListener('click', function(event) {
+            const sidebar = document.getElementById('sidebar');
+            const toggle = document.querySelector('.sidebar-toggle');
+
+            if (window.innerWidth <= 991) {
+                if (!sidebar.contains(event.target) && !toggle.contains(event.target)) {
+                    sidebar.classList.remove('active');
+                }
+            }
+        });
+
+        // Notification system
+        function showNotification(message, type = 'success') {
+            const toast = document.createElement('div');
+            toast.className = `notification-toast ${type}`;
+
+            const icons = {
+                success: 'check-circle-fill',
+                error: 'exclamation-triangle-fill',
+                warning: 'exclamation-circle-fill',
+                info: 'info-circle-fill'
+            };
+
+            toast.innerHTML = `
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-${icons[type]} me-2"></i>
+                    ${message}
+                </div>
+            `;
+            document.getElementById('toastContainer').appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.animation = 'slideOutRight 0.3s ease-out';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // Animated counter
+        function animateValue(elementId, start, end, duration, prefix = '', suffix = '') {
+            const element = document.getElementById(elementId);
+            if (!element) return;
+
+            const range = end - start;
+            const increment = range / (duration / 16);
+            let current = start;
+
+            const timer = setInterval(() => {
+                current += increment;
+                if ((increment > 0 && current >= end) || (increment < 0 && current <= end)) {
+                    element.textContent = prefix + Math.round(end).toLocaleString() + suffix;
+                    clearInterval(timer);
+                } else {
+                    element.textContent = prefix + Math.round(current).toLocaleString() + suffix;
+                }
+            }, 16);
+        }
+
+        // Show skeleton loader
+        function showSkeleton(containerId, count = 3) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            let skeletonHTML = '';
+            for (let i = 0; i < count; i++) {
+                skeletonHTML += '<div class="skeleton skeleton-box mb-3" style="height: 100px; border-radius: 20px;"></div>';
+            }
+            container.innerHTML = skeletonHTML;
+        }
+
+        // Initialize tooltips
+        document.addEventListener('DOMContentLoaded', function() {
+            const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            const tooltipList = tooltipTriggerList.map(function(tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl);
+            });
+
+            // Add entrance animations
+            document.querySelectorAll('.glass-container, .glass-card, .metric-card-glass').forEach((el, index) => {
+                if (!el.style.animation) {
+                    el.style.opacity = '0';
+                    setTimeout(() => {
+                        el.style.opacity = '1';
+                        el.style.animation = `fadeInUp ${0.6 + (index * 0.1)}s ease-out`;
+                    }, index * 50);
+                }
+            });
+        });
+    </script>
+
+    <!-- Page Specific Scripts -->
+    <?php if (isset($pageScripts)): ?>
+    <script><?php echo $pageScripts; ?></script>
+    <?php endif; ?>
+<script src="<?php echo asset_url('js/app-config.js'); ?>"></script>
+</body>
+</html>

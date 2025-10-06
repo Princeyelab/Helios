@@ -1,0 +1,3 @@
+#!/bin/bash
+docker exec helios-mysql sh -c "mysqldump -uroot -proot_super_secure_password_2025 --single-transaction --skip-lock-tables --complete-insert --routines --triggers --set-charset --skip-extended-insert helios_db users clients cras consultant_assignments consultant_references consultant_retenues documents uploads roles user_roles requests notifications primes presence mission_points" > helios_complete_dump.sql 2>/dev/null
+echo "Dump completed"

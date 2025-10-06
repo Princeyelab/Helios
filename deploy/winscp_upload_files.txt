@@ -1,0 +1,13 @@
+option batch on
+option confirm off
+open sftp://flyitta:HelloSwiss2025@ssh.cluster031.hosting.ovh.net/ -hostkey=*
+
+cd /home/flyitta/www/internal/tools/helios/src
+
+# Upload des fichiers modifiés
+put "C:\Users\tarik\Desktop\Helios\src\Views\users.phtml" "Views/"
+put "C:\Users\tarik\Desktop\Helios\src\assets\js\users-optimized.js" "assets/js/"
+put "C:\Users\tarik\Desktop\Helios\src\Controllers\UserController.php" "Controllers/"
+
+close
+exit

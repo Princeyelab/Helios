@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir:*)",
+      "Bash(mkdir:*)",
+      "Bash(php:*)",
+      "Read(//c/Users/tarik/Desktop/connect/config/**)",
+      "Read(//c/Users/tarik/Desktop/**)",
+      "Bash(docker logs:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -1,0 +1,15 @@
+# Security rules for payslip directories
+Options -Indexes
+Options -ExecCGI
+
+<FilesMatch "\.(php|php3|php4|php5|php7|php8|phtml|pl|py|jsp|asp|sh|cgi|exe|com|bat|cmd)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "\.(htaccess|htpasswd|ini|conf|cfg|config|settings)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

@@ -1,0 +1,511 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Mes Documents - Helios ESN';
+$activePage = 'documents';
+$includeCharts = false;
+
+// Module header configuration
+$moduleTitle = 'Mes Documents';
+$moduleIcon = 'bi-folder-fill';
+$moduleActions = '';
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+ob_start();
+?>
+
+<style>
+    .doc-tabs {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 2rem;
+        padding: 0.5rem;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 16px;
+    }
+
+    .doc-tab {
+        flex: 1;
+        padding: 1rem;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.3s;
+        text-align: center;
+        color: rgba(255, 255, 255, 0.8);
+        font-weight: 500;
+    }
+
+    .doc-tab:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.2);
+        color: rgba(255, 255, 255, 0.95);
+    }
+
+    .doc-tab.active {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        border-color: transparent;
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+    }
+
+    .doc-tab i {
+        font-size: 1.5rem;
+        display: block;
+        margin-bottom: 0.5rem;
+    }
+
+    .doc-count {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.2);
+        padding: 0.2rem 0.6rem;
+        border-radius: 12px;
+        font-size: 0.875rem;
+        margin-left: 0.5rem;
+    }
+
+    .documents-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 1.5rem;
+        margin-top: 2rem;
+    }
+
+    .doc-card {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 1.5rem;
+        transition: all 0.3s;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .doc-card:hover {
+        background: rgba(255, 255, 255, 0.12);
+        transform: translateY(-4px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    }
+
+    .doc-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 4px;
+        height: 100%;
+        background: linear-gradient(180deg, #667eea, #764ba2);
+        opacity: 0;
+        transition: opacity 0.3s;
+    }
+
+    .doc-card:hover::before {
+        opacity: 1;
+    }
+
+    .doc-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-bottom: 1rem;
+    }
+
+    .doc-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        margin-right: 1rem;
+    }
+
+    .doc-icon.identity { background: linear-gradient(135deg, #667eea, #764ba2); }
+    .doc-icon.social { background: linear-gradient(135deg, #f093fb, #f5576c); }
+    .doc-icon.rib { background: linear-gradient(135deg, #4facfe, #00f2fe); }
+    .doc-icon.diploma { background: linear-gradient(135deg, #fa709a, #fee140); }
+    .doc-icon.contract { background: linear-gradient(135deg, #ffd93d, #f7797d); }
+    .doc-icon.payslip { background: linear-gradient(135deg, #6bcf7c, #1ed69e); }
+    .doc-icon.other { background: linear-gradient(135deg, #a8a8a8, #636363); }
+
+    .doc-title {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.95);
+        margin-bottom: 0.5rem;
+    }
+
+    .doc-info {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.6);
+        margin-top: 1rem;
+    }
+
+    .doc-info i {
+        color: rgba(255, 255, 255, 0.4);
+    }
+
+    .doc-view-btn {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        padding: 0.5rem;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        color: rgba(255, 255, 255, 0.8);
+        transition: all 0.3s;
+        opacity: 0;
+    }
+
+    .doc-card:hover .doc-view-btn {
+        opacity: 1;
+    }
+
+    .doc-view-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 4rem 2rem;
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    .empty-state i {
+        font-size: 4rem;
+        margin-bottom: 1.5rem;
+        opacity: 0.3;
+    }
+
+    .empty-state h4 {
+        color: rgba(255, 255, 255, 0.8);
+        margin-bottom: 0.5rem;
+    }
+
+    .new-badge {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        background: #667eea;
+        color: white;
+        padding: 0.25rem 0.75rem;
+        border-radius: 12px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+        0% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.05); opacity: 0.8; }
+        100% { transform: scale(1); opacity: 1; }
+    }
+
+    .payslip-period {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.1);
+        padding: 0.25rem 0.75rem;
+        border-radius: 8px;
+        font-size: 0.875rem;
+        margin-top: 0.5rem;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.9);
+    }
+</style>
+
+<div class="container-fluid">
+    <!-- Document Tabs -->
+    <div class="doc-tabs">
+        <div class="doc-tab active" onclick="switchTab('documents')" id="tab-documents">
+            <i class="bi bi-file-earmark-text"></i>
+            <div>Documents Légaux<span class="doc-count" id="count-documents">0</span></div>
+        </div>
+        <div class="doc-tab" onclick="switchTab('payslips')" id="tab-payslips">
+            <i class="bi bi-receipt"></i>
+            <div>Fiches de Paie<span class="doc-count" id="count-payslips">0</span></div>
+        </div>
+    </div>
+
+    <!-- Documents Grid -->
+    <div id="documents-container" class="documents-grid">
+        <!-- Chargé dynamiquement -->
+    </div>
+
+    <!-- Payslips Grid -->
+    <div id="payslips-container" class="documents-grid" style="display: none;">
+        <!-- Chargé dynamiquement -->
+    </div>
+</div>
+
+<!-- Document Preview Modal -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content" style="background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(20px);">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                    <i class="bi bi-eye"></i> <span id="previewTitle">Prévisualisation</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0" style="height: 80vh; overflow: auto;">
+                <iframe id="previewFrame" style="width: 100%; height: 100%; border: none;"></iframe>
+                <div id="previewImage" style="display: none; text-align: center; padding: 2rem;">
+                    <img style="max-width: 100%; height: auto;" />
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-secondary-glass" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg"></i> Fermer
+                </button>
+                <a id="downloadBtn" class="btn btn-primary-glass" download>
+                    <i class="bi bi-download"></i> Télécharger
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentTab = 'documents';
+let myDocuments = [];
+let myPayslips = [];
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadMyDocuments();
+});
+
+function switchTab(tab) {
+    currentTab = tab;
+
+    // Update tab styles
+    document.querySelectorAll('.doc-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.add('active');
+
+    // Show/hide containers
+    if (tab === 'documents') {
+        document.getElementById('documents-container').style.display = 'grid';
+        document.getElementById('payslips-container').style.display = 'none';
+    } else {
+        document.getElementById('documents-container').style.display = 'none';
+        document.getElementById('payslips-container').style.display = 'grid';
+    }
+}
+
+function loadMyDocuments() {
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/my-documents', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'}
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            myDocuments = data.documents || [];
+            myPayslips = data.payslips || [];
+
+            // Update counts
+            document.getElementById('count-documents').textContent = myDocuments.length;
+            document.getElementById('count-payslips').textContent = myPayslips.length;
+
+            // Display documents
+            displayDocuments();
+            displayPayslips();
+        }
+    })
+    .catch(error => {
+        console.error('Error loading documents:', error);
+        if (typeof GlassNotification !== 'undefined') {
+            GlassNotification.showAlert('Erreur lors du chargement des documents', 'error');
+        }
+    });
+}
+
+function displayDocuments() {
+    const container = document.getElementById('documents-container');
+
+    if (myDocuments.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+                <i class="bi bi-folder-x"></i>
+                <h4>Aucun document</h4>
+                <p>Vous n'avez pas encore de documents légaux.</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = myDocuments.map(doc => {
+        const icon = getDocumentIcon(doc.category);
+        const isNew = isDocumentNew(doc.uploaded_at);
+
+        return `
+            <div class="doc-card" onclick="previewDocument('${doc.file_path}', '${doc.display_name || doc.file_name}')">
+                ${isNew ? '<span class="new-badge">NOUVEAU</span>' : ''}
+                <div class="doc-header">
+                    <div style="display: flex; align-items: center;">
+                        <div class="doc-icon ${icon.class}">
+                            <i class="${icon.icon}"></i>
+                        </div>
+                        <div>
+                            <div class="doc-title">${doc.display_name || formatDocumentName(doc.category)}</div>
+                            <div style="color: rgba(255, 255, 255, 0.5); font-size: 0.875rem;">
+                                ${doc.file_name}
+                            </div>
+                        </div>
+                    </div>
+                    <button class="doc-view-btn" onclick="event.stopPropagation(); previewDocument('${doc.file_path}', '${doc.display_name || doc.file_name}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <div class="doc-info">
+                    <span><i class="bi bi-calendar3"></i> ${formatDate(doc.uploaded_at)}</span>
+                    <span><i class="bi bi-file-earmark"></i> ${formatFileSize(doc.file_size)}</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function displayPayslips() {
+    const container = document.getElementById('payslips-container');
+
+    if (myPayslips.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+                <i class="bi bi-receipt-cutoff"></i>
+                <h4>Aucune fiche de paie</h4>
+                <p>Vous n'avez pas encore de fiches de paie.</p>
+            </div>
+        `;
+        return;
+    }
+
+    // Sort payslips by period (newest first)
+    myPayslips.sort((a, b) => b.period.localeCompare(a.period));
+
+    container.innerHTML = myPayslips.map(payslip => {
+        const isNew = isDocumentNew(payslip.uploaded_at);
+
+        return `
+            <div class="doc-card" onclick="previewDocument('${payslip.file_path}', 'Fiche de paie - ${formatPeriod(payslip.period)}')">
+                ${isNew ? '<span class="new-badge">NOUVEAU</span>' : ''}
+                <div class="doc-header">
+                    <div style="display: flex; align-items: center;">
+                        <div class="doc-icon payslip">
+                            <i class="bi bi-receipt"></i>
+                        </div>
+                        <div>
+                            <div class="doc-title">Fiche de Paie</div>
+                            <div class="payslip-period">${formatPeriod(payslip.period)}</div>
+                        </div>
+                    </div>
+                    <button class="doc-view-btn" onclick="event.stopPropagation(); previewDocument('${payslip.file_path}', 'Fiche de paie - ${formatPeriod(payslip.period)}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <div class="doc-info">
+                    <span><i class="bi bi-calendar3"></i> Ajouté le ${formatDate(payslip.uploaded_at)}</span>
+                    <span><i class="bi bi-file-earmark-pdf"></i> PDF</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function getDocumentIcon(category) {
+    const icons = {
+        'identity': { icon: 'bi-person-badge', class: 'identity' },
+        'social': { icon: 'bi-heart-pulse', class: 'social' },
+        'bank': { icon: 'bi-bank', class: 'rib' },
+        'diploma': { icon: 'bi-mortarboard', class: 'diploma' },
+        'contract': { icon: 'bi-file-earmark-text', class: 'contract' },
+        'other': { icon: 'bi-file-earmark', class: 'other' }
+    };
+    return icons[category] || icons.other;
+}
+
+function formatDocumentName(category) {
+    const names = {
+        'identity': 'Pièce d\'identité',
+        'social': 'Carte vitale',
+        'bank': 'RIB',
+        'diploma': 'Diplôme',
+        'contract': 'Contrat',
+        'other': 'Autre document'
+    };
+    return names[category] || 'Document';
+}
+
+function formatPeriod(period) {
+    const [year, month] = period.split('-');
+    const months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                   'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+    return months[parseInt(month) - 1] + ' ' + year;
+}
+
+function formatDate(dateStr) {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('fr-FR');
+}
+
+function formatFileSize(bytes) {
+    if (!bytes) return 'N/A';
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(1024));
+    return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+function isDocumentNew(uploadDate) {
+    const date = new Date(uploadDate);
+    const now = new Date();
+    const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+    return diffDays <= 7; // New if uploaded within last 7 days
+}
+
+function previewDocument(filePath, title) {
+    const modal = new bootstrap.Modal(document.getElementById('previewModal'));
+    const fullPath = filePath.startsWith('/') ? filePath : window.AppConfig.uploadUrl(filePath);
+
+    document.getElementById('previewTitle').textContent = title;
+    document.getElementById('downloadBtn').href = fullPath;
+    document.getElementById('downloadBtn').download = title;
+
+    const extension = filePath.split('.').pop().toLowerCase();
+
+    if (['jpg', 'jpeg', 'png', 'gif'].includes(extension)) {
+        // Show image
+        document.getElementById('previewFrame').style.display = 'none';
+        document.getElementById('previewImage').style.display = 'block';
+        document.querySelector('#previewImage img').src = fullPath;
+    } else {
+        // Show in iframe (PDF, etc.)
+        document.getElementById('previewImage').style.display = 'none';
+        document.getElementById('previewFrame').style.display = 'block';
+        document.getElementById('previewFrame').src = fullPath;
+    }
+
+    modal.show();
+}
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

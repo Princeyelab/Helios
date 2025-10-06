@@ -1,0 +1,17 @@
+# Configuration simplifiée Apache/Nginx
+
+# Interdire l'accès aux fichiers sensibles
+<FilesMatch "\.(env|json|lock|yml|yaml|log)$">
+    Order deny,allow
+    Deny from all
+</FilesMatch>
+
+# Sécurité
+Options -Indexes
+
+# Headers de sécurité
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set X-XSS-Protection "1; mode=block"
+</IfModule>

@@ -1,0 +1,3568 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Gestion des Utilisateurs - Helios ESN';
+$activePage = 'users';
+$includeCharts = false;
+
+// Module header configuration
+$moduleTitle = 'Utilisateurs';
+$moduleIcon = 'bi-people-fill';
+$moduleActions = '
+    <button class="btn btn-glass" onclick="exportUsers()">
+        <i class="bi bi-download"></i> Exporter
+    </button>
+    <button class="btn btn-primary-glass" onclick="createUser()">
+        <i class="bi bi-person-plus"></i> Nouvel Utilisateur
+    </button>
+';
+
+// Include the header component at the beginning of content
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+ob_start();
+?>
+
+<style>
+/* Override pour assurer le même background que dashboard */
+body {
+    background: linear-gradient(180deg,
+        #001f2b 0%,
+        #003047 38.2%,
+        #004566 61.8%,
+        rgba(0, 69, 102, 0.95) 100%
+    );
+    min-height: 100vh;
+    background-attachment: fixed;
+}
+
+/* Users Premium Glassmorphism Style - Identique au Dashboard */
+@keyframes fadeInScale {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.animate-in {
+    animation: fadeInScale 0.5s ease-out forwards;
+}
+
+.kpi-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 1.75rem;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.kpi-card:hover::before {
+    opacity: 1;
+}
+
+.kpi-card:hover {
+    transform: translateY(-8px);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+.kpi-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.kpi-value {
+    font-size: 2.25rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    line-height: 1;
+    margin-bottom: 0.5rem;
+}
+
+.kpi-label {
+    font-size: 0.875rem;
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Override metric-card-glass to use KPI style */
+.metric-card-glass {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 1.75rem;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.metric-card-glass:hover {
+    transform: translateY(-8px);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+.metric-value {
+    font-size: 2.25rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+.metric-label {
+    color: rgba(255, 255, 255, 0.6) !important;
+}
+
+/* Glass cards avec exactement le même style que les KPIs */
+.glass-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 1.75rem;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.glass-card:hover::before {
+    opacity: 1;
+}
+
+.glass-card:hover {
+    transform: translateY(-8px);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+/* Tous les textes dans glass-card en blanc */
+.glass-card h1, .glass-card h2, .glass-card h3,
+.glass-card h4, .glass-card h5, .glass-card h6 {
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+.glass-card p, .glass-card span, .glass-card div,
+.glass-card label, .glass-card .form-label {
+    color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.glass-card .text-muted {
+    color: rgba(255, 255, 255, 0.6) !important;
+}
+
+/* Tables dans glass-card */
+.glass-card .table {
+    color: rgba(255, 255, 255, 0.9);
+    background: transparent !important;
+}
+
+.glass-card .table thead th {
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: rgba(255, 255, 255, 0.7) !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Sortable headers styling */
+.glass-card .table thead th.sortable {
+    transition: all 0.3s ease;
+    user-select: none;
+    position: relative;
+    padding-right: 25px;
+}
+
+.glass-card .table thead th.sortable:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: rgba(255, 255, 255, 0.9) !important;
+}
+
+.glass-card .table thead th.sortable .sort-indicator {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: all 0.3s ease;
+}
+
+.glass-card .table thead th.sortable.asc .sort-indicator i {
+    opacity: 1 !important;
+}
+
+.glass-card .table thead th.sortable.asc .sort-indicator i::before {
+    content: "\f128"; /* bi-chevron-up */
+}
+
+.glass-card .table thead th.sortable.desc .sort-indicator i {
+    opacity: 1 !important;
+}
+
+.glass-card .table thead th.sortable.desc .sort-indicator i::before {
+    content: "\f125"; /* bi-chevron-down */
+}
+
+.glass-card .table tbody {
+    background: transparent !important;
+}
+
+.glass-card .table tbody tr {
+    background: transparent !important;
+    border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+.glass-card .table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.glass-card .table tbody td {
+    background: transparent !important;
+    color: rgba(255, 255, 255, 0.9) !important;
+    border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Force le fond transparent pour toutes les cellules */
+#usersTable tbody tr {
+    background: transparent !important;
+}
+
+#usersTable tbody tr td {
+    background: transparent !important;
+    color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Override Bootstrap table styles */
+.table-hover tbody tr:hover {
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: inherit !important;
+}
+
+.table > :not(caption) > * > * {
+    background-color: transparent !important;
+}
+
+/* Force les noms et strong en blanc */
+#usersTable tbody tr td strong {
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+#usersTable tbody tr td small {
+    color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.glass-card .table strong {
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Form controls dans glass-card */
+.glass-card .form-control,
+.glass-card .form-select,
+.form-select.glass-card {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+    border-radius: 12px;
+    padding: 0.625rem 1rem;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: pointer;
+}
+
+.glass-card .form-control:focus,
+.glass-card .form-select:focus,
+.form-select.glass-card:focus {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(0, 191, 255, 0.5) !important;
+    color: white !important;
+    box-shadow: 0 0 20px rgba(0, 191, 255, 0.3) !important;
+    outline: none;
+}
+
+.glass-card .form-select:hover,
+.form-select.glass-card:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.glass-card .form-control::placeholder {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+/* Select options - Style amélioré */
+.glass-card option,
+.form-select.glass-card option,
+select option {
+    background: #003047 !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+    padding: 0.5rem;
+}
+
+.glass-card option:hover,
+.form-select.glass-card option:hover,
+select option:hover {
+    background: #004566 !important;
+    color: white !important;
+}
+
+.glass-card option:checked,
+.form-select.glass-card option:checked {
+    background: linear-gradient(90deg, #00bfff, #0080ff) !important;
+}
+
+/* Custom arrow for select - Remove browser default arrow */
+.form-select.glass-card,
+.glass-card .form-select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='rgba(255,255,255,0.7)' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 0.75rem center !important;
+    background-size: 16px 12px !important;
+    padding-right: 2.5rem !important;
+}
+
+/* Badges et status dans glass-card */
+.glass-card .badge {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.glass-card .status-badge.active {
+    background: rgba(16, 185, 129, 0.2);
+    color: #10b981;
+    border-color: #10b981;
+}
+
+.glass-card .status-badge.inactive {
+    background: rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+    border-color: #ef4444;
+}
+
+/* Action buttons dans glass-card */
+.glass-card .btn-action {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.glass-card .btn-action:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Input group dans glass-card */
+.glass-card .input-group-text {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.glass-card .input-group .form-control {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Buttons dans glass-card */
+.glass-card .btn {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.glass-card .btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: rgba(255, 255, 255, 1);
+}
+
+/* Icons dans glass-card */
+.glass-card i {
+    color: rgba(255, 255, 255, 0.8) !important;
+}
+
+/* Editable cells avec background comme KPIs */
+.editable {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.9) !important;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+}
+
+.editable:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.editable:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.15);
+    border-color: #00bfff;
+    box-shadow: 0 0 0 3px rgba(0, 191, 255, 0.2);
+    color: rgba(255, 255, 255, 1) !important;
+}
+
+/* Editable avec icône d'édition */
+.editable::after {
+    content: '\F4CA'; /* Bootstrap icon pencil */
+    font-family: 'bootstrap-icons';
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.4);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.editable:hover::after {
+    opacity: 1;
+}
+
+/* Input dans editable */
+.editable input,
+.editable select {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid rgba(255, 255, 255, 0.3) !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    width: 100%;
+}
+
+.editable input:focus,
+.editable select:focus {
+    background: rgba(255, 255, 255, 0.15) !important;
+    border-color: #00bfff !important;
+    box-shadow: 0 0 0 2px rgba(0, 191, 255, 0.2) !important;
+    outline: none;
+}
+
+/* Select options dans editable */
+.editable select option {
+    background: #003047 !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+.editable select option:checked {
+    background: linear-gradient(90deg, #00bfff, #0080ff) !important;
+    color: white !important;
+}
+
+/* Avatar styling - Réduit pour une ligne */
+.avatar-small {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+
+/* Premium buttons in navbar */
+.btn-premium {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    border-radius: 12px;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+
+.btn-premium:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+    color: white;
+}
+
+.btn-secondary-premium {
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+    color: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    padding: 0.75rem 1.5rem;
+    border-radius: 12px;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+
+.btn-secondary-premium:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+    transform: translateY(-2px);
+}
+
+/* Status badges - Compact */
+.status-badge {
+    padding: 0.2rem 0.5rem;
+    border-radius: 12px;
+    font-weight: 500;
+    font-size: 0.7rem;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+
+.status-badge.active {
+    background: rgba(16, 185, 129, 0.1);
+    color: #10b981;
+}
+
+.status-badge.inactive {
+    background: rgba(245, 158, 11, 0.1);
+    color: #f59e0b;
+}
+
+.status-badge.archived {
+    background: rgba(239, 68, 68, 0.1);
+    color: #ef4444;
+}
+
+/* Optimisation tableau users - Performance maximale */
+#usersTable {
+    font-size: 0.95rem;
+    /* Optimisation GPU pour scroll fluide */
+    will-change: transform;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+#usersTable th {
+    padding: 0.6rem 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    /* Position sticky pour les headers */
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(0, 48, 71, 0.95);
+    backdrop-filter: blur(10px);
+}
+
+#usersTable td {
+    padding: 0.5rem 0.35rem !important;
+    vertical-align: middle !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 180px;
+    /* Optimisation rendering */
+    contain: layout style paint;
+}
+
+/* Nom et position sur une ligne */
+#usersTable .user-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#usersTable .user-details {
+    min-width: 0; /* Permet le text-overflow */
+    flex: 1;
+}
+
+#usersTable .user-name {
+    font-weight: 600;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#usersTable .user-position {
+    display: none; /* Cache la position sur petits écrans */
+}
+
+/* Badges plus petits */
+#usersTable .badge {
+    padding: 0.2rem 0.5rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 500 !important;
+}
+
+/* Boutons actions plus petits */
+#usersTable .btn-action {
+    padding: 0.25rem 0.4rem !important;
+    font-size: 0.8rem !important;
+    margin: 0 2px !important;
+}
+
+#usersTable .btn-action i {
+    font-size: 0.85rem !important;
+}
+
+/* Drapeau plus petit */
+#usersTable .country-flag {
+    font-size: 0.9rem !important;
+    display: inline-block;
+    width: 20px;
+}
+
+/* Marge badge compact */
+#usersTable .marge-badge {
+    padding: 0.1rem 0.3rem !important;
+    font-size: 0.65rem !important;
+    line-height: 1.2;
+}
+
+#usersTable .marge-badge small {
+    font-size: 0.6rem !important;
+}
+
+/* Cellules éditables compactes */
+#usersTable .editable {
+    padding: 0.3rem 0.5rem !important;
+    font-size: 0.9rem !important;
+}
+
+/* Responsive - Affiche la position sur grands écrans */
+@media (min-width: 1400px) {
+    #usersTable .user-position {
+        display: block;
+        font-size: 0.7rem;
+        color: rgba(255, 255, 255, 0.5);
+        margin-top: 1px;
+    }
+
+    #usersTable td {
+        max-width: 180px;
+    }
+}
+
+/* Ultra-compact pour très petits écrans */
+@media (max-width: 1200px) {
+    #usersTable {
+        font-size: 0.75rem;
+    }
+
+    #usersTable td {
+        padding: 0.3rem 0.2rem !important;
+        max-width: 120px;
+    }
+
+    /* Cache certaines colonnes sur mobile */
+    #usersTable th:nth-child(1),
+    #usersTable td:nth-child(1) {
+        display: none; /* Cache avatar sur très petit écran */
+    }
+}
+
+/* Force une seule ligne avec optimisations */
+#usersTable tbody tr {
+    height: 42px !important;
+    max-height: 42px !important;
+    /* Optimisation pour éviter les repaints */
+    transform: translateZ(0);
+    will-change: auto;
+}
+
+#usersTable tbody tr:hover {
+    /* Transition hardware accelerated */
+    transition: background-color 0.1s ease;
+    transform: translateZ(0);
+}
+
+#usersTable tbody tr td > * {
+    margin: 0 !important;
+}
+
+/* Optimisation des badges et boutons */
+#usersTable .badge,
+#usersTable .btn-action {
+    /* Éviter les recalculs de layout */
+    contain: layout;
+    will-change: auto;
+}
+
+/* Désactiver les animations complexes au scroll */
+.scrolling #usersTable * {
+    animation: none !important;
+    transition: none !important;
+}
+
+/* Container optimisé pour le scroll */
+.table-responsive {
+    /* Activer le scroll GPU */
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    transform: translateZ(0);
+    will-change: transform;
+}
+
+/* Modal avec exactement le même style que les KPIs */
+.modal-content,
+.glass-modal,
+.glass-modal-premium {
+    background: rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 24px !important;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-content::before,
+.glass-modal::before,
+.glass-modal-premium::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.modal-content:hover::before,
+.glass-modal:hover::before,
+.glass-modal-premium:hover::before {
+    opacity: 1;
+}
+
+/* Header de la modal */
+.glass-modal-header {
+    background: linear-gradient(135deg, rgba(0, 191, 255, 0.08), rgba(0, 128, 255, 0.04));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    padding: 2rem !important;
+    position: relative;
+    overflow: hidden;
+}
+
+.glass-modal-header::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -10%;
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(0, 191, 255, 0.1) 0%, transparent 70%);
+    border-radius: 50%;
+}
+
+/* Content du header */
+.modal-header-content {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    position: relative;
+    z-index: 1;
+}
+
+/* Icon wrapper avec animation */
+.modal-icon-wrapper {
+    position: relative;
+    width: 60px;
+    height: 60px;
+}
+
+.modal-icon-gradient {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #00bfff, #0080ff);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 10px 30px rgba(0, 191, 255, 0.3);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-icon-gradient i {
+    color: white;
+    font-size: 1.75rem;
+}
+
+.modal-icon-glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 120%;
+    height: 120%;
+    background: radial-gradient(circle, rgba(0, 191, 255, 0.4) 0%, transparent 70%);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+    z-index: 1;
+}
+
+@keyframes pulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.6; }
+    50% { transform: translate(-50%, -50%) scale(1.2); opacity: 0.3; }
+}
+
+/* Texte du header */
+.modal-header-text h5 {
+    color: rgba(255, 255, 255, 0.95);
+    font-weight: 600;
+    font-size: 1.25rem;
+    margin: 0;
+}
+
+.modal-subtitle {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.875rem;
+    margin: 0.25rem 0 0 0;
+}
+
+/* Bouton fermer personnalisé */
+.btn-close-glass {
+    width: 40px;
+    height: 40px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    padding: 0;
+    margin-left: 1rem;
+    position: relative;
+    z-index: 1050;
+}
+
+.btn-close-glass i {
+    font-size: 20px;
+    color: rgba(255, 255, 255, 0.9);
+    transition: transform 0.3s ease;
+}
+
+.btn-close-glass:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.btn-close-glass:hover i {
+    transform: rotate(90deg);
+    color: white;
+}
+
+/* Modal header optimization */
+.glass-modal-header {
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 24px 24px 0 0;
+    padding: 1.5rem 2rem;
+}
+
+.modal-header-content {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: 1;
+}
+
+.modal-icon-wrapper {
+    position: relative;
+}
+
+.modal-icon-gradient {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.8), rgba(118, 75, 162, 0.8));
+    box-shadow: 0 8px 24px rgba(102, 126, 234, 0.3);
+}
+
+.modal-icon-gradient i {
+    font-size: 28px;
+    color: white;
+}
+
+.modal-icon-glow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.4), rgba(118, 75, 162, 0.4));
+    filter: blur(16px);
+    z-index: -1;
+}
+
+.modal-header-text .modal-title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+
+.modal-header-text .modal-subtitle {
+    margin: 0;
+    font-size: 0.875rem;
+    color: rgba(255, 255, 255, 0.75);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.modal-content-glass {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+}
+
+/* Nav Pills glassmorphism */
+.nav-pills {
+    background: rgba(255, 255, 255, 0.05);
+    padding: 0.5rem;
+    border-radius: 16px;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nav-pills .nav-link {
+    border-radius: 12px;
+    padding: 0.75rem 1.25rem;
+    color: rgba(255, 255, 255, 0.7);
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.nav-pills .nav-link::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(0, 191, 255, 0.2), transparent);
+    transition: left 0.5s ease;
+}
+
+.nav-pills .nav-link:hover::before {
+    left: 100%;
+}
+
+.nav-pills .nav-link:hover {
+    color: rgba(255, 255, 255, 0.95);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.nav-pills .nav-link.active {
+    background: linear-gradient(135deg, rgba(0, 191, 255, 0.2), rgba(0, 128, 255, 0.15));
+    color: white;
+    border: 1px solid rgba(0, 191, 255, 0.3);
+}
+
+/* Form controls glassmorphism */
+.form-control,
+.form-select {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+    backdrop-filter: blur(10px);
+}
+
+.form-control:focus,
+.form-select:focus {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(0, 191, 255, 0.5) !important;
+    box-shadow: 0 0 0 3px rgba(0, 191, 255, 0.1) !important;
+}
+
+.form-floating > label {
+    color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.form-floating > .form-control:focus ~ label,
+.form-floating > .form-control:not(:placeholder-shown) ~ label,
+.form-floating > .form-select ~ label {
+    background: linear-gradient(135deg, rgba(0, 48, 71, 0.95), rgba(0, 48, 71, 0.9));
+    padding: 0.125rem 0.5rem;
+    border-radius: 6px;
+}
+
+/* Alert boxes glassmorphism */
+.alert {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Footer modal */
+.modal-footer {
+    background: rgba(255, 255, 255, 0.03);
+    border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+    padding: 1.5rem 2rem !important;
+}
+
+/* Boutons glassmorphism */
+.btn-glass,
+.btn-primary-glass {
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.9);
+    padding: 0.625rem 1.5rem;
+    border-radius: 12px;
+    font-weight: 500;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-primary-glass {
+    background: linear-gradient(135deg, rgba(0, 191, 255, 0.2), rgba(0, 128, 255, 0.15));
+    border: 1px solid rgba(0, 191, 255, 0.3);
+    color: white;
+}
+
+.btn-info-glass {
+    background: linear-gradient(135deg, rgba(23, 162, 184, 0.2), rgba(13, 110, 253, 0.15));
+    border: 1px solid rgba(23, 162, 184, 0.3);
+    color: white;
+    padding: 0.625rem 1.5rem;
+    border-radius: 12px;
+    font-weight: 500;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+}
+
+.btn-info-glass:hover {
+    background: linear-gradient(135deg, rgba(23, 162, 184, 0.3), rgba(13, 110, 253, 0.25));
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(23, 162, 184, 0.3);
+}
+
+.btn-secondary-glass {
+    background: linear-gradient(135deg, rgba(108, 117, 125, 0.2), rgba(73, 80, 87, 0.15));
+    border: 1px solid rgba(108, 117, 125, 0.3);
+    color: rgba(255, 255, 255, 0.9);
+    padding: 0.625rem 1.5rem;
+    border-radius: 12px;
+    font-weight: 500;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+}
+
+.btn-secondary-glass:hover {
+    background: linear-gradient(135deg, rgba(108, 117, 125, 0.3), rgba(73, 80, 87, 0.25));
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px rgba(108, 117, 125, 0.2);
+}
+
+.btn-glass::before,
+.btn-primary-glass::before,
+.btn-info-glass::before,
+.btn-secondary-glass::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+    transition: width 0.4s ease, height 0.4s ease;
+    transform: translate(-50%, -50%);
+}
+
+.btn-glass:hover::before,
+.btn-primary-glass:hover::before,
+.btn-info-glass:hover::before,
+.btn-secondary-glass:hover::before {
+    width: 200%;
+    height: 200%;
+}
+
+.btn-glass:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+}
+
+.btn-primary-glass:hover {
+    background: linear-gradient(135deg, rgba(0, 191, 255, 0.3), rgba(0, 128, 255, 0.25));
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(0, 191, 255, 0.3);
+}
+
+/* Progress bar pour password strength */
+.progress {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Card de calcul de marge */
+.alert {
+    border-radius: 16px;
+    position: relative;
+    overflow: hidden;
+}
+
+.alert::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+    opacity: 0.5;
+}
+
+/* Réduction des tailles de texte dans la modal userModal */
+#userModal .modal-title {
+    font-size: 1.15rem !important;
+    font-weight: 600 !important;
+}
+
+#userModal .modal-subtitle {
+    font-size: 0.7rem !important;
+}
+
+#userModal h4 {
+    font-size: 1.1rem !important;
+    font-weight: 600 !important;
+}
+
+#userModal h5, #userModal h6 {
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
+}
+
+#userModal strong {
+    font-size: 0.8rem !important;
+}
+
+#userModal span:not(.badge):not(.bi) {
+    font-size: 0.8rem !important;
+}
+
+#userModal p {
+    font-size: 0.8rem !important;
+}
+
+#userModal .badge {
+    font-size: 0.7rem !important;
+    padding: 4px 10px !important;
+}
+
+#userModal label {
+    font-size: 0.8rem !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+}
+
+#userModal .form-control,
+#userModal .form-select {
+    font-size: 0.8rem !important;
+    padding: 0.5rem 0.75rem !important;
+}
+
+#userModal .btn {
+    font-size: 0.8rem !important;
+    padding: 0.5rem 1rem !important;
+}
+
+#userModal .modal-body {
+    padding: 1.5rem !important;
+}
+
+#userModal .modal-header {
+    padding: 1.25rem 1.75rem !important;
+}
+
+#userModal .modal-footer {
+    padding: 1rem 1.75rem !important;
+}
+</style>
+
+<!-- Statistics Cards -->
+<!-- KPIs Premium Row - Exactement comme le Dashboard -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                <i class="bi bi-people-fill"></i>
+            </div>
+            <div class="kpi-value" id="totalUsers">28</div>
+            <div class="kpi-label">Total Utilisateurs</div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                <i class="bi bi-briefcase"></i>
+            </div>
+            <div class="kpi-value" id="totalConsultants">22</div>
+            <div class="kpi-label">Consultants</div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                <i class="bi bi-currency-euro"></i>
+            </div>
+            <div class="kpi-value" id="totalSalary">€0</div>
+            <div class="kpi-label">Masse Salariale</div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                <i class="bi bi-graph-up"></i>
+            </div>
+            <div class="kpi-value" id="avgTJM">€420</div>
+            <div class="kpi-label">TJM Moyen</div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="glass-card mb-4" style="animation: fadeInUp 0.9s ease-out;">
+    <div class="row">
+        <div class="col-md-4">
+            <div class="input-group">
+                <span class="input-group-text bg-transparent border-0">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="text" class="form-control border-0" id="searchUser"
+                       placeholder="Rechercher un utilisateur...">
+            </div>
+        </div>
+        <div class="col-md-2">
+            <select class="form-select glass-card border-0" id="filterRole" style="color: rgba(255, 255, 255, 0.95) !important; -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important;">
+                <option value="" style="color: rgba(255, 255, 255, 0.95) !important;">Tous les rôles</option>
+                <option value="admin" style="color: rgba(255, 255, 255, 0.95) !important;">Admin</option>
+                <option value="consultant" style="color: rgba(255, 255, 255, 0.95) !important;">Consultant</option>
+                <option value="staff" style="color: rgba(255, 255, 255, 0.95) !important;">Staff</option>
+                <option value="accountant" style="color: rgba(255, 255, 255, 0.95) !important;">Comptable</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select class="form-select glass-card border-0" id="filterClient" style="color: rgba(255, 255, 255, 0.95) !important; -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important;">
+                <option value="" style="color: rgba(255, 255, 255, 0.95) !important;">Tous les clients</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select class="form-select glass-card border-0" id="filterStatus" style="color: rgba(255, 255, 255, 0.95) !important; -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important;">
+                <option value="" style="color: rgba(255, 255, 255, 0.95) !important;">Tous les statuts</option>
+                <option value="active" style="color: rgba(255, 255, 255, 0.95) !important;">Actif</option>
+                <option value="inactive" style="color: rgba(255, 255, 255, 0.95) !important;">Inactif</option>
+                <option value="archived" style="color: rgba(255, 255, 255, 0.95) !important;">Archivé</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary-glass w-100" onclick="loadUsers()">
+                <i class="bi bi-arrow-clockwise"></i> Actualiser
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Users Table with Inline Editing -->
+<div class="glass-card" style="animation: fadeInUp 1s ease-out;">
+    <div class="table-responsive">
+        <table class="table table-hover" id="usersTable">
+            <thead>
+                <tr>
+                    <th width="30"></th>
+                    <th class="sortable" data-sort="name" style="cursor: pointer; position: relative;">
+                        Nom
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="email" style="cursor: pointer; position: relative;">
+                        Email
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="role" style="cursor: pointer; position: relative;">
+                        Rôle
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="client" style="cursor: pointer; position: relative;">
+                        Client
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="salary" style="cursor: pointer; position: relative;">
+                        Sal.
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="tjm" style="cursor: pointer; position: relative;">
+                        TJM
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="margin" style="cursor: pointer; position: relative;">
+                        Marge
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th class="sortable" data-sort="status" style="cursor: pointer; position: relative;">
+                        Statut
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
+                    <th width="120">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="usersTableBody">
+                <!-- Content will be loaded dynamically -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+<!-- MODAL UNIFIÉE GLASSMORPHISM - Visualisation & Édition Utilisateur -->
+<div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl" style="max-width: 90%;">
+        <div class="modal-content modal-content-glass">
+
+            <!-- HEADER GLASSMORPHISM -->
+            <div class="modal-header glass-modal-header">
+                <div class="modal-header-content">
+                    <div class="modal-icon-wrapper">
+                        <div class="modal-icon-gradient">
+                            <i class="bi bi-person-badge"></i>
+                        </div>
+                        <div class="modal-icon-glow"></div>
+                    </div>
+                    <div class="modal-header-text">
+                        <h5 class="modal-title" id="userModalLabel">
+                            <span id="userModalTitle">Détails de l'Utilisateur</span>
+                        </h5>
+                        <p class="modal-subtitle">
+                            <span id="userModalSubtitle">Visualisation des informations</span>
+                        </p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close-glass" id="modalCloseBtn" data-bs-dismiss="modal" aria-label="Fermer">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <!-- BODY avec 2 modes (VIEW / EDIT) -->
+            <div class="modal-body" style="padding: 2rem; max-height: calc(90vh - 180px); overflow-y: auto;">
+
+                <!-- MODE VIEW (lecture seule) -->
+                <div id="userViewMode" style="display: block;">
+                    <div class="row g-4">
+                        <!-- COLONNE 1: Avatar + Infos Personnelles -->
+                        <div class="col-md-4">
+                            <div class="text-center mb-4">
+                                <div class="avatar-large mx-auto mb-3" id="viewUserAvatar" style="width: 120px; height: 120px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); border: 3px solid rgba(255, 255, 255, 0.2); display: flex; align-items: center; justify-content: center; margin: 0 auto;">
+                                    <i class="bi bi-person-circle" style="font-size: 5rem; color: rgba(255, 255, 255, 0.7);"></i>
+                                </div>
+                                <h4 id="viewUserFullName" style="color: rgba(255, 255, 255, 0.95); font-weight: 700; margin-bottom: 0.5rem;">-</h4>
+                                <p id="viewUserPosition" style="color: rgba(255, 255, 255, 0.75); margin-bottom: 0.5rem;">-</p>
+                                <span id="viewUserStatusBadge" class="badge" style="background: rgba(16, 220, 96, 0.2); color: #10dc60; padding: 6px 16px; border-radius: 20px; font-size: 11px; font-weight: 600; text-transform: uppercase;">Active</span>
+                            </div>
+
+                            <div style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem;">
+                                <h6 style="color: rgba(255, 255, 255, 0.95); font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <i class="bi bi-info-circle"></i> Informations Personnelles
+                                </h6>
+                                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Civilité:</strong>
+                                        <span id="viewUserCivility" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Réf. interne:</strong>
+                                        <span id="viewUserReferenceInterne" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Matricule:</strong>
+                                        <span id="viewUserMatricule" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Email 1:</strong>
+                                        <span id="viewUserEmail1" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Email 2:</strong>
+                                        <span id="viewUserEmail2" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Téléphone 1:</strong>
+                                        <span id="viewUserPhone1" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Téléphone 2:</strong>
+                                        <span id="viewUserPhone2" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Date de naissance:</strong>
+                                        <span id="viewUserBirthdate" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Nationalité:</strong>
+                                        <span id="viewUserNationality" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; flex-direction: column; padding: 0.5rem 0;">
+                                        <strong style="color: rgba(255, 255, 255, 0.75); margin-bottom: 0.5rem;">Adresse:</strong>
+                                        <span id="viewUserAddress" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                        <span id="viewUserAddressDetails" style="color: rgba(255, 255, 255, 0.75); font-size: 0.875rem; margin-top: 0.25rem;">-</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- COLONNE 2: Infos Professionnelles + Rémunération -->
+                        <div class="col-md-4">
+                            <div style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem;">
+                                <h6 style="color: rgba(255, 255, 255, 0.95); font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <i class="bi bi-briefcase"></i> Informations Professionnelles
+                                </h6>
+                                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Rôle:</strong>
+                                        <span id="viewUserRole" class="badge" style="background: rgba(102, 126, 234, 0.2); color: #667eea; padding: 4px 12px; border-radius: 20px;">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Type consultant:</strong>
+                                        <span id="viewUserTypeConsultant" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">État:</strong>
+                                        <span id="viewUserEtat" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Client:</strong>
+                                        <span id="viewUserClient" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Projet:</strong>
+                                        <span id="viewUserProject" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Type de contrat:</strong>
+                                        <span id="viewUserContractType" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Date démarrage:</strong>
+                                        <span id="viewUserStartDate" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Disponibilité:</strong>
+                                        <span id="viewUserAvailability" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Mobilité:</strong>
+                                        <span id="viewUserMobility" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Ancienneté:</strong>
+                                        <span id="viewUserAnciennete" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0;">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Manager:</strong>
+                                        <span id="viewUserManager" style="color: rgba(255, 255, 255, 0.95);">GILANI Tarik</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 1.5rem;">
+                                <h6 style="color: rgba(255, 255, 255, 0.95); font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <i class="bi bi-currency-euro"></i> Rémunération
+                                </h6>
+                                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Salaire:</strong>
+                                        <span id="viewUserSalary" style="color: rgba(255, 255, 255, 0.95); font-weight: 600;">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">TJM:</strong>
+                                        <span id="viewUserTJM" style="color: rgba(255, 255, 255, 0.95); font-weight: 600;">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Devise:</strong>
+                                        <span id="viewUserDevise" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0;">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Tarif HT:</strong>
+                                        <span id="viewUserTarifHT" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- COLONNE 3: Compétences + Documents -->
+                        <div class="col-md-4">
+                            <div style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem;">
+                                <h6 style="color: rgba(255, 255, 255, 0.95); font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <i class="bi bi-lightbulb"></i> Compétences & Formation
+                                </h6>
+                                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75); display: block; margin-bottom: 0.5rem;">Compétences:</strong>
+                                        <span id="viewUserSkills" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75); display: block; margin-bottom: 0.5rem;">Formation:</strong>
+                                        <span id="viewUserFormation" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75); display: block; margin-bottom: 0.5rem;">Diplômes:</strong>
+                                        <span id="viewUserDiplomes" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75); display: block; margin-bottom: 0.5rem;">Expérience:</strong>
+                                        <span id="viewUserExperience" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75); display: block; margin-bottom: 0.5rem;">Outils:</strong>
+                                        <span id="viewUserTools" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Langues:</strong>
+                                        <span id="viewUserLanguages" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                    <div style="padding: 0.5rem 0;">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Secteurs:</strong>
+                                        <span id="viewUserSecteurs" style="color: rgba(255, 255, 255, 0.95); font-size: 0.875rem;">-</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem;">
+                                <h6 style="color: rgba(255, 255, 255, 0.95); font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <i class="bi bi-shield-check"></i> Administratif
+                                </h6>
+                                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">RGPD:</strong>
+                                        <span id="viewUserRGPD" class="badge" style="background: rgba(16, 220, 96, 0.2); color: #10dc60; padding: 4px 12px; border-radius: 20px;">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Droit à l'image:</strong>
+                                        <span id="viewUserDroitImage" class="badge" style="background: rgba(16, 220, 96, 0.2); color: #10dc60; padding: 4px 12px; border-radius: 20px;">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Position active:</strong>
+                                        <span id="viewUserPositionActive" class="badge" style="padding: 4px 12px; border-radius: 20px;">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Candidat référence:</strong>
+                                        <span id="viewUserCandidatRef" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding: 0.5rem 0;">
+                                        <strong style="color: rgba(255, 255, 255, 0.75);">Nombre de CV:</strong>
+                                        <span id="viewUserNbCV" style="color: rgba(255, 255, 255, 0.95);">-</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 1.5rem;">
+                                <h6 style="color: rgba(255, 255, 255, 0.95); font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <i class="bi bi-file-earmark-text"></i> Documents & Fiches de Paie
+                                </h6>
+                                <div id="viewUserDocuments" style="color: rgba(255, 255, 255, 0.75); font-size: 0.875rem;">
+                                    <p>Aucun document disponible</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODE EDIT (formulaire avec onglets) -->
+                <div id="userEditMode" style="display: none;">
+                    <form id="userForm" class="needs-validation" novalidate>
+                        <input type="hidden" id="userId" name="id">
+
+                        <!-- ONGLETS NAVIGATION -->
+                        <ul class="nav nav-pills mb-4" style="gap: 0.5rem; flex-wrap: wrap;">
+                            <li class="nav-item">
+                                <a class="nav-link active" data-bs-toggle="pill" href="#tabGeneral" style="background: rgba(102, 126, 234, 0.8); color: white; border-radius: 12px; padding: 10px 20px; font-weight: 500; transition: all 0.3s; border: 1px solid rgba(255, 255, 255, 0.2);">
+                                    <i class="bi bi-person-circle me-2"></i>Général
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" data-bs-toggle="pill" href="#tabProfessional" style="background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9); border-radius: 12px; padding: 10px 20px; font-weight: 500; transition: all 0.3s; border: 1px solid rgba(255, 255, 255, 0.2);">
+                                    <i class="bi bi-briefcase me-2"></i>Professionnel
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" data-bs-toggle="pill" href="#tabFinancial" style="background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9); border-radius: 12px; padding: 10px 20px; font-weight: 500; transition: all 0.3s; border: 1px solid rgba(255, 255, 255, 0.2);">
+                                    <i class="bi bi-currency-euro me-2"></i>Financier
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" data-bs-toggle="pill" href="#tabSkills" style="background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9); border-radius: 12px; padding: 10px 20px; font-weight: 500; transition: all 0.3s; border: 1px solid rgba(255, 255, 255, 0.2);">
+                                    <i class="bi bi-lightbulb me-2"></i>Compétences
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" data-bs-toggle="pill" href="#tabAdministrative" style="background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9); border-radius: 12px; padding: 10px 20px; font-weight: 500; transition: all 0.3s; border: 1px solid rgba(255, 255, 255, 0.2);">
+                                    <i class="bi bi-shield-check me-2"></i>Administratif
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" data-bs-toggle="pill" href="#tabSecurity" style="background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9); border-radius: 12px; padding: 10px 20px; font-weight: 500; transition: all 0.3s; border: 1px solid rgba(255, 255, 255, 0.2);">
+                                    <i class="bi bi-shield-lock me-2"></i>Sécurité
+                                </a>
+                            </li>
+                        </ul>
+
+                        <!-- CONTENU DES ONGLETS -->
+                        <div class="tab-content">
+
+                            <!-- TAB 1: GÉNÉRAL -->
+                            <div class="tab-pane fade show active" id="tabGeneral">
+                                <div class="row g-3">
+                                    <div class="col-md-3">
+                                        <label for="edit_civility" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Civilité</label>
+                                        <select class="form-select" id="edit_civility" name="civility" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Sélectionner</option>
+                                            <option value="M.">M.</option>
+                                            <option value="Mme">Mme</option>
+                                            <option value="Mlle">Mlle</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="edit_first_name" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Prénom *</label>
+                                        <input type="text" class="form-control" id="edit_first_name" name="first_name" required style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                        <div class="invalid-feedback">Le prénom est requis</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="edit_last_name" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Nom *</label>
+                                        <input type="text" class="form-control" id="edit_last_name" name="last_name" required style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                        <div class="invalid-feedback">Le nom est requis</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="edit_reference_interne" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Réf. interne</label>
+                                        <input type="text" class="form-control" id="edit_reference_interne" name="reference_interne" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_matricule" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Matricule</label>
+                                        <input type="text" class="form-control" id="edit_matricule" name="matricule" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_email1" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Email 1 *</label>
+                                        <input type="email" class="form-control" id="edit_email1" name="email1" required style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                        <div class="invalid-feedback">Email valide requis</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_email2" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Email 2</label>
+                                        <input type="email" class="form-control" id="edit_email2" name="email2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_email3" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Email 3</label>
+                                        <input type="email" class="form-control" id="edit_email3" name="email3" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_phone1" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Téléphone 1</label>
+                                        <input type="tel" class="form-control" id="edit_phone1" name="phone1" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_phone2" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Téléphone 2</label>
+                                        <input type="tel" class="form-control" id="edit_phone2" name="phone2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label for="edit_address" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Adresse</label>
+                                        <input type="text" class="form-control" id="edit_address" name="address" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_address2" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Adresse 2</label>
+                                        <input type="text" class="form-control" id="edit_address2" name="address2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="edit_postal_code" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Code postal</label>
+                                        <input type="text" class="form-control" id="edit_postal_code" name="postal_code" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label for="edit_city" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Ville</label>
+                                        <input type="text" class="form-control" id="edit_city" name="city" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_country" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Pays de rattachement *</label>
+                                        <select class="form-select" id="edit_country" name="country" required style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Sélectionner</option>
+                                            <option value="France">🇫🇷 France (URSSAF)</option>
+                                            <option value="Suisse">🇨🇭 Suisse (AVS + LPP)</option>
+                                        </select>
+                                        <div class="invalid-feedback">Le pays de rattachement est requis</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_birthdate" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Date de naissance</label>
+                                        <input type="date" class="form-control" id="edit_birthdate" name="birthdate" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_nationality" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Nationalité</label>
+                                        <input type="text" class="form-control" id="edit_nationality" name="nationality" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 2: PROFESSIONNEL -->
+                            <div class="tab-pane fade" id="tabProfessional">
+                                <div class="row g-3">
+                                    <div class="col-md-3">
+                                        <label for="edit_role" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Rôle système *</label>
+                                        <select class="form-select" id="edit_role" name="role" required style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Sélectionner</option>
+                                            <option value="admin">👤 Administrateur</option>
+                                            <option value="consultant">💼 Consultant</option>
+                                            <option value="manager">👔 Manager</option>
+                                            <option value="employee">👨‍💼 Employé</option>
+                                        </select>
+                                        <div class="invalid-feedback">Le rôle est requis</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="edit_contract_type" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Type de contrat *</label>
+                                        <select class="form-select" id="edit_contract_type" name="contractType" required style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Sélectionner</option>
+                                            <option value="CDI">📝 CDI</option>
+                                            <option value="CDD">📄 CDD</option>
+                                            <option value="Freelance">🎯 Freelance</option>
+                                            <option value="Alternance">🎓 Alternance</option>
+                                            <option value="Stage">📚 Stage</option>
+                                        </select>
+                                        <div class="invalid-feedback">Le type de contrat est requis</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="edit_is_staff" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Statut</label>
+                                        <div class="form-check" style="padding-top: 0.5rem;">
+                                            <input class="form-check-input" type="checkbox" id="edit_is_staff" name="is_staff" value="1" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2);">
+                                            <label class="form-check-label" for="edit_is_staff" style="color: rgba(255, 255, 255, 0.95);">
+                                                👥 Membre du staff
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_position" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Position / Titre</label>
+                                        <input type="text" class="form-control" id="edit_position" name="position" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_type_consultant" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Type consultant</label>
+                                        <input type="text" class="form-control" id="edit_type_consultant" name="type_consultant" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_etat" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">État</label>
+                                        <input type="text" class="form-control" id="edit_etat" name="etat" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_assignment_id" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Client</label>
+                                        <select class="form-select" id="edit_assignment_id" name="assignment_id" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Aucun client</option>
+                                            <!-- Options chargées dynamiquement -->
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_project" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Projet</label>
+                                        <input type="text" class="form-control" id="edit_project" name="project" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_start_date" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Date de démarrage</label>
+                                        <input type="date" class="form-control" id="edit_start_date" name="start_date" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_availability" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Disponibilité</label>
+                                        <input type="text" class="form-control" id="edit_availability" name="availability" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_mobility" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Mobilité</label>
+                                        <input type="text" class="form-control" id="edit_mobility" name="mobility" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_anciennete" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Ancienneté</label>
+                                        <input type="text" class="form-control" id="edit_anciennete" name="anciennete" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_status" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Statut</label>
+                                        <select class="form-select" id="edit_status" name="status" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="active">Actif</option>
+                                            <option value="inactive">Inactif</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 3: FINANCIER -->
+                            <div class="tab-pane fade" id="tabFinancial">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="edit_salary" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Salaire</label>
+                                        <input type="number" class="form-control" id="edit_salary" name="salary" step="0.01" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_tjm" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">TJM (Taux Journalier Moyen)</label>
+                                        <input type="number" class="form-control" id="edit_tjm" name="tjm" step="0.01" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_devise" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Devise</label>
+                                        <select class="form-select" id="edit_devise" name="devise" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="EUR">EUR (€)</option>
+                                            <option value="USD">USD ($)</option>
+                                            <option value="CHF">CHF (CHF)</option>
+                                            <option value="GBP">GBP (£)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_tarif_ht" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Tarif HT</label>
+                                        <input type="number" class="form-control" id="edit_tarif_ht" name="tarif_ht" step="0.01" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 4: COMPÉTENCES -->
+                            <div class="tab-pane fade" id="tabSkills">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label for="edit_skills" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Compétences</label>
+                                        <textarea class="form-control" id="edit_skills" name="skills" rows="3" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="edit_formation" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Formation</label>
+                                        <textarea class="form-control" id="edit_formation" name="formation" rows="3" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="edit_diplomes" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Diplômes</label>
+                                        <textarea class="form-control" id="edit_diplomes" name="diplomes" rows="2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="edit_experience" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Expérience</label>
+                                        <textarea class="form-control" id="edit_experience" name="experience" rows="3" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_tools" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Outils</label>
+                                        <textarea class="form-control" id="edit_tools" name="tools" rows="2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_languages" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Langues</label>
+                                        <textarea class="form-control" id="edit_languages" name="languages" rows="2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="edit_secteurs" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Secteurs</label>
+                                        <textarea class="form-control" id="edit_secteurs" name="secteurs" rows="2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 5: ADMINISTRATIF -->
+                            <div class="tab-pane fade" id="tabAdministrative">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label for="edit_rgpd" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">RGPD</label>
+                                        <select class="form-select" id="edit_rgpd" name="rgpd" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Non défini</option>
+                                            <option value="Oui">Oui</option>
+                                            <option value="Non">Non</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_droit_image" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Droit à l'image</label>
+                                        <select class="form-select" id="edit_droit_image" name="droit_image" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                            <option value="">Non défini</option>
+                                            <option value="Oui">Oui</option>
+                                            <option value="Non">Non</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_position_active" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Position active</label>
+                                        <div class="form-check form-switch" style="padding-top: 10px;">
+                                            <input class="form-check-input" type="checkbox" id="edit_position_active" name="position_active" style="width: 48px; height: 24px; cursor: pointer;">
+                                            <label class="form-check-label" for="edit_position_active" style="color: rgba(255, 255, 255, 0.75); margin-left: 10px;"></label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="edit_etat_motif" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">État motif</label>
+                                        <input type="text" class="form-control" id="edit_etat_motif" name="etat_motif" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label for="edit_motif_commentaire" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Motif commentaire</label>
+                                        <input type="text" class="form-control" id="edit_motif_commentaire" name="motif_commentaire" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_candidat_reference" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Candidat référence</label>
+                                        <input type="text" class="form-control" id="edit_candidat_reference" name="candidat_reference" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_nb_cv" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Nombre de CV</label>
+                                        <input type="number" class="form-control" id="edit_nb_cv" name="nb_cv" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 6: SÉCURITÉ -->
+                            <div class="tab-pane fade" id="tabSecurity">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <div class="alert" style="background: rgba(255, 200, 0, 0.15); border: 1px solid rgba(255, 200, 0, 0.3); border-radius: 12px; padding: 1rem; color: rgba(255, 255, 255, 0.9);">
+                                            <i class="bi bi-exclamation-triangle me-2"></i>
+                                            <strong>Attention :</strong> Laissez ces champs vides si vous ne souhaitez pas modifier le mot de passe.
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_password" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Nouveau mot de passe</label>
+                                        <input type="password" class="form-control" id="edit_password" name="password" autocomplete="new-password" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="edit_password_confirm" class="form-label" style="color: rgba(255, 255, 255, 0.95); font-weight: 500;">Confirmer le mot de passe</label>
+                                        <input type="password" class="form-control" id="edit_password_confirm" name="password_confirm" autocomplete="new-password" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95); border-radius: 10px;">
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </form>
+                </div>
+
+            </div>
+
+            <!-- FOOTER -->
+            <div class="modal-footer" style="background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); border-top: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0 0 24px 24px; padding: 1.5rem 2rem; gap: 1rem;">
+                <!-- Boutons MODE VIEW -->
+                <div id="viewModeButtons" style="display: flex; gap: 1rem; width: 100%; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary-glass" data-bs-dismiss="modal" style="padding: 12px 24px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9); font-weight: 500; transition: all 0.3s;">
+                        <i class="bi bi-x-circle me-2"></i>Fermer
+                    </button>
+                    <button type="button" class="btn btn-primary-glass" onclick="toggleEditMode()" style="padding: 12px 24px; border-radius: 12px; background: linear-gradient(135deg, rgba(102, 126, 234, 0.8), rgba(118, 75, 162, 0.8)); border: 1px solid rgba(255, 255, 255, 0.2); color: white; font-weight: 500; transition: all 0.3s;">
+                        <i class="bi bi-pencil me-2"></i>Modifier
+                    </button>
+                </div>
+
+                <!-- Boutons MODE EDIT -->
+                <div id="editModeButtons" style="display: none; gap: 1rem; width: 100%; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary-glass" onclick="cancelEditMode()" style="padding: 12px 24px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9); font-weight: 500; transition: all 0.3s;">
+                        <i class="bi bi-arrow-left me-2"></i>Annuler
+                    </button>
+                    <button type="button" class="btn btn-primary-glass" onclick="saveUserFromModal()" style="padding: 12px 24px; border-radius: 12px; background: linear-gradient(135deg, rgba(16, 220, 96, 0.8), rgba(0, 180, 120, 0.8)); border: 1px solid rgba(255, 255, 255, 0.2); color: white; font-weight: 500; transition: all 0.3s;">
+                        <i class="bi bi-check-circle me-2"></i>Enregistrer
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- STYLES CSS ADDITIONNELS POUR LES ONGLETS -->
+<style>
+/* Styles pour les onglets nav-pills */
+.nav-pills .nav-link {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nav-pills .nav-link:hover {
+    background: rgba(255, 255, 255, 0.15) !important;
+    transform: translateY(-2px);
+}
+
+.nav-pills .nav-link.active {
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.8), rgba(118, 75, 162, 0.8)) !important;
+    color: white !important;
+    box-shadow: 0 8px 24px rgba(102, 126, 234, 0.3);
+}
+
+/* Styles pour les boutons */
+.btn-primary-glass:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4);
+}
+
+.btn-secondary-glass:hover {
+    background: rgba(255, 255, 255, 0.2) !important;
+    transform: translateY(-2px);
+}
+
+/* Styles pour les inputs focus */
+.form-control:focus,
+.form-select:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(102, 126, 234, 0.8) !important;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+}
+
+/* Scrollbar pour la modal */
+.modal-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+}
+
+.modal-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+</style>
+
+<script src="<?php echo asset_url('js/users-optimized.js'); ?>"></script>
+
+<script>
+    // Variables globales nécessaires pour la compatibilité
+    window.currentUserId = <?= $_SESSION['user_id'] ?? 'null' ?>;
+    window.isAdmin = <?= $_SESSION['user_role'] === 'admin' ? 'true' : 'false' ?>;
+    let users = []; // Variable globale pour compatibilité
+    let clients = [];
+    let editingUser = null;
+    let currentViewUser = null;
+
+    // Hook pour synchroniser les données avec le manager optimisé
+    window.addEventListener('usersLoaded', function(event) {
+        if (event.detail && event.detail.users) {
+            users = event.detail.users; // Synchroniser avec la variable globale
+        }
+    });
+
+    // Note: loadUsers() est maintenant gérée par UsersManager dans users-optimized.js
+    // Fonction temporaire pour la compatibilité avec le code existant
+    function loadUsers() {
+        if (window.usersManager) {
+            window.usersManager.loadUsers();
+        }
+    }
+
+    // Load clients for dropdown
+    function loadClients() {
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                clients = data.clients || [];
+                updateClientDropdowns();
+            }
+        })
+        .catch(error => console.error('Error loading clients:', error));
+    }
+
+    // Update client dropdowns
+    function updateClientDropdowns() {
+        const filterSelect = document.getElementById('filterClient');
+        const formSelect = document.getElementById('assignmentId');
+        const formSelectEdit = document.getElementById('assignmentId_edit');
+
+        let filterHtml = '<option value="" style="color: rgba(255, 255, 255, 0.95) !important;">Tous les clients</option>';
+        let formHtml = '<option value="" style="background: #003047;">Aucun client</option>';
+
+        clients.forEach(client => {
+            filterHtml += `<option value="${client.id}" style="color: rgba(255, 255, 255, 0.95) !important;">${client.name}</option>`;
+            formHtml += `<option value="${client.id}" style="background: #003047;">${client.name}</option>`;
+        });
+
+        if (filterSelect) filterSelect.innerHTML = filterHtml;
+        if (formSelect) formSelect.innerHTML = formHtml;
+        if (formSelectEdit) formSelectEdit.innerHTML = formHtml;
+    }
+
+    // Update statistics
+    function updateStats() {
+        const totalUsers = users.length;
+        const consultants = users.filter(u => u.role === 'consultant').length;
+        const totalSalary = users.reduce((sum, u) => sum + (parseFloat(u.salary) || 0), 0);
+        const avgTJM = users.filter(u => u.tjm > 0).reduce((sum, u, _, arr) =>
+            sum + (parseFloat(u.tjm) || 0) / arr.length, 0);
+
+        document.getElementById('totalUsers').textContent = totalUsers;
+        document.getElementById('totalConsultants').textContent = consultants;
+        document.getElementById('totalSalary').textContent = '€' + totalSalary.toLocaleString('fr-FR');
+        document.getElementById('avgTJM').textContent = '€' + Math.round(avgTJM);
+    }
+
+    // Note: displayUsers() est maintenant gérée par UsersManager dans users-optimized.js
+    // Fonction conservée pour compatibilité temporaire
+    function displayUsers(usersList) {
+        if (window.usersManager) {
+            window.usersManager.displayUsers(usersList);
+            return;
+        }
+        // Code original conservé en fallback
+        const tbody = document.getElementById('usersTableBody');
+
+        if (usersList.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="10" class="text-center py-4">
+                        <i class="bi bi-people text-muted" style="font-size: 2rem;"></i>
+                        <p class="mt-2 text-muted">Aucun utilisateur trouvé</p>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        let html = '';
+        usersList.forEach(user => {
+            const initials = ((user.first_name || '')[0] + (user.last_name || '')[0]).toUpperCase();
+            const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
+            const client = clients.find(c => c.id === user.assignmentId);
+            const statusClass = user.status || 'active';
+            const statusLabel = {
+                'active': 'Actif',
+                'inactive': 'Inactif',
+                'archived': 'Archivé'
+            }[statusClass] || 'Actif';
+
+            html += `
+                <tr data-user-id="${user.id}">
+                    <td>
+                        <div class="avatar-small">${initials}</div>
+                    </td>
+                    <td>
+                        <div class="user-info">
+                            <span class="country-flag">${user.country === 'France' ? '🇫🇷' : '🇨🇭'}</span>
+                            <div class="user-details">
+                                <span class="user-name" title="${fullName}">${fullName || 'N/A'}</span>
+                                ${user.position ? `<div class="user-position">${user.position}</div>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="editable" data-field="email" data-id="${user.id}">
+                        ${user.email || '-'}
+                    </td>
+                    <td class="editable" data-field="role" data-id="${user.id}">
+                        <span class="badge bg-primary">${user.role || 'consultant'}</span>
+                    </td>
+                    <td class="editable" data-field="client" data-id="${user.id}" data-client-id="${user.assignmentId || 0}">
+                        ${client ? client.name : '-'}
+                    </td>
+                    <td class="editable" data-field="salary" data-id="${user.id}">
+                        ${user.salary ? '€' + parseFloat(user.salary).toLocaleString('fr-FR') : '-'}
+                    </td>
+                    <td class="editable" data-field="tjm" data-id="${user.id}" title="${user.tjm ? '€' + parseFloat(user.tjm).toLocaleString('fr-FR') : '-'}">
+                        ${user.tjm ? '€' + parseInt(user.tjm) : '-'}
+                    </td>
+                    <td>
+                        ${user.marge_mensuelle ?
+                            `<span class="badge marge-badge ${user.taux_marge > 30 ? 'bg-success' : user.taux_marge > 15 ? 'bg-warning' : 'bg-danger'}">
+                                €${Math.round(user.marge_mensuelle).toLocaleString('fr-FR')} <small>${Math.round(user.taux_marge)}%</small>
+                            </span>` : '-'
+                        }
+                    </td>
+                    <td>
+                        <span class="status-badge ${statusClass}">${statusLabel}</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-glass btn-action" onclick="viewUser(${user.id})"
+                                data-bs-toggle="tooltip" title="Voir les détails">
+                            <i class="bi bi-eye-fill"></i>
+                        </button>
+                        ${ isAdmin && user.id !== currentUserId ? `
+                        <button class="btn btn-sm btn-glass btn-action" onclick="impersonateUser(${user.id})"
+                                data-bs-toggle="tooltip" title="Se connecter en tant que cet utilisateur"
+                                style="color: #00bfff;">
+                            <i class="bi bi-box-arrow-in-right"></i>
+                        </button>` : ''}
+                        <button class="btn btn-sm btn-glass btn-action text-danger" onclick="deleteUser(${user.id})"
+                                data-bs-toggle="tooltip" title="Supprimer">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        });
+
+        tbody.innerHTML = html;
+
+        // Initialize tooltips
+        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+        tooltipTriggerList.map(function(tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl);
+        });
+
+        // Setup inline editing
+        setupInlineEditing();
+    }
+
+    // Setup inline editing
+    function setupInlineEditing() {
+        document.querySelectorAll('.editable').forEach(cell => {
+            cell.addEventListener('dblclick', function() {
+                const field = this.dataset.field;
+                const userId = this.dataset.id;
+                const currentValue = this.textContent.trim().replace('€', '').replace(/\s/g, '');
+
+                if (field === 'client') {
+                    let select = document.createElement('select');
+                    select.className = 'inline-edit form-select form-select-sm';
+                    select.style.cssText = 'background: rgba(255, 255, 255, 0.1) !important; color: rgba(255, 255, 255, 0.95) !important; border: 1px solid rgba(255, 255, 255, 0.3) !important;';
+                    select.innerHTML = '<option value="0" style="background: #003047 !important; color: rgba(255, 255, 255, 0.95) !important;">-- Aucun --</option>';
+
+                    // Récupérer l'ID du client actuel depuis data-client-id
+                    const currentClientId = parseInt(this.dataset.clientId) || 0;
+
+                    clients.forEach(client => {
+                        const selected = parseInt(client.id) === currentClientId ? 'selected' : '';
+                        select.innerHTML += `<option value="${client.id}" ${selected} style="background: #003047 !important; color: rgba(255, 255, 255, 0.95) !important;">${client.name}</option>`;
+                    });
+
+                    this.innerHTML = '';
+                    this.appendChild(select);
+                    select.focus();
+
+                    const saveClient = () => {
+                        saveInlineEdit(userId, 'assignmentId', select.value);
+                        const selectedClient = clients.find(c => c.id == select.value);
+                        this.textContent = selectedClient ? selectedClient.name : '-';
+                        // Mettre à jour le data-client-id pour la prochaine édition
+                        this.dataset.clientId = select.value;
+                    };
+
+                    select.addEventListener('change', saveClient);
+                    select.addEventListener('blur', saveClient);
+                } else if (field === 'role') {
+                    let select = document.createElement('select');
+                    select.className = 'inline-edit form-select form-select-sm';
+                    select.style.cssText = 'background: rgba(255, 255, 255, 0.1) !important; color: rgba(255, 255, 255, 0.95) !important; border: 1px solid rgba(255, 255, 255, 0.3) !important;';
+
+                    const roles = [
+                        { value: 'admin', label: 'Admin' },
+                        { value: 'consultant', label: 'Consultant' },
+                        { value: 'user', label: 'User' },
+                        { value: 'employee', label: 'Employee' }
+                    ];
+
+                    const currentRole = this.textContent.trim().toLowerCase();
+                    roles.forEach(role => {
+                        const selected = currentRole === role.label.toLowerCase() ? 'selected' : '';
+                        select.innerHTML += `<option value="${role.value}" ${selected} style="background: #003047 !important; color: rgba(255, 255, 255, 0.95) !important;">${role.label}</option>`;
+                    });
+
+                    this.innerHTML = '';
+                    this.appendChild(select);
+                    select.focus();
+
+                    select.addEventListener('change', () => {
+                        saveInlineEdit(userId, 'role', select.value);
+                        const selectedRole = roles.find(r => r.value === select.value);
+                        this.innerHTML = `<span class="badge bg-primary">${selectedRole.label}</span>`;
+                    });
+
+                    select.addEventListener('blur', () => {
+                        const selectedRole = roles.find(r => r.value === select.value);
+                        this.innerHTML = `<span class="badge bg-primary">${selectedRole.label}</span>`;
+                    });
+                } else {
+                    let input = document.createElement('input');
+                    input.type = field === 'email' ? 'email' : 'text';
+                    input.className = 'inline-edit form-control form-control-sm';
+                    input.value = currentValue === '-' ? '' : currentValue;
+
+                    this.innerHTML = '';
+                    this.appendChild(input);
+                    input.focus();
+                    input.select();
+
+                    input.addEventListener('keypress', (e) => {
+                        if (e.key === 'Enter') {
+                            saveInlineEdit(userId, field, input.value);
+                            this.textContent = input.value ?
+                                (field === 'salary' || field === 'tjm' ? '€' + parseFloat(input.value).toLocaleString('fr-FR') : input.value)
+                                : '-';
+                        }
+                    });
+
+                    input.addEventListener('blur', () => {
+                        this.textContent = input.value ?
+                            (field === 'salary' || field === 'tjm' ? '€' + parseFloat(input.value).toLocaleString('fr-FR') : input.value)
+                            : '-';
+                    });
+                }
+            });
+        });
+    }
+
+    // Save inline edit
+    function saveInlineEdit(userId, field, value) {
+        const formData = new FormData();
+        formData.append('user_id', userId);
+        formData.append(field, value);
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/update-field', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('Modification enregistrée', 'success');
+                // Update local data
+                const user = users.find(u => u.id == userId);
+                if (user) {
+                    user[field] = value;
+                    updateStats();
+                }
+            } else {
+                showNotification('Erreur de sauvegarde', 'error');
+                loadUsers(); // Reload to restore original value
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Erreur de connexion', 'error');
+            loadUsers();
+        });
+    }
+
+    // View user details
+    function viewUserDetails(userId) {
+        // Récupérer l'utilisateur depuis le cache du manager ou faire une requête
+        let user = null;
+
+        // Si le manager existe et a des données en cache
+        if (window.usersManager && window.usersManager.state.cache.size > 0) {
+            // Chercher dans le cache
+            for (let [key, data] of window.usersManager.state.cache) {
+                if (data.users) {
+                    user = data.users.find(u => u.id == userId);
+                    if (user) break;
+                }
+            }
+        }
+
+        // Si pas trouvé dans le cache, faire une requête
+        if (!user) {
+            // Requête synchrone pour récupérer les détails de l'utilisateur
+            fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId, {
+                method: 'GET',
+                headers: {'Accept': 'application/json'}
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.user) {
+                    showUserDetailsModal(data.user);
+                } else {
+                    console.error('User not found');
+                }
+            })
+            .catch(error => console.error('Error loading user:', error));
+            return;
+        }
+
+        showUserDetailsModal(user);
+    }
+
+    // Fonction séparée pour afficher le modal
+    function showUserDetailsModal(user) {
+        if (!user) return;
+
+        currentViewUser = user;
+        const client = clients.find(c => c.id === user.assignmentId);
+
+        // Update basic info
+        document.getElementById('userDetailsTitle').textContent = `${user.first_name} ${user.last_name}`;
+        document.getElementById('userFullName').textContent = `${user.first_name} ${user.last_name}`;
+        document.getElementById('userPosition').textContent = user.position || user.role || '-';
+
+        // Nouveaux champs personnels
+        document.getElementById('userCivility').textContent = user.civility || '-';
+        document.getElementById('userReferenceInterne').textContent = user.reference_interne || '-';
+        document.getElementById('userMatricule').textContent = user.matricule || '-';
+
+        document.getElementById('userEmail').textContent = user.email || '-';
+        document.getElementById('userPhone').textContent = user.phone || '-';
+        document.getElementById('userAddress').textContent = user.address ?
+            `${user.address}, ${user.postal_code} ${user.city}` : '-';
+        document.getElementById('userBirthdate').textContent = user.birthdate || '-';
+        document.getElementById('userNationality').textContent = user.nationality || '-';
+
+        // Professional info
+        document.getElementById('userRole').textContent = user.role || 'consultant';
+        document.getElementById('userClient').textContent = client ? client.name : '-';
+        document.getElementById('userProject').textContent = user.projet || '-';
+        document.getElementById('userContractType').textContent = user.contractType || '-';
+        document.getElementById('userStartDate').textContent = user.start_date || '-';
+
+        const statusElement = document.getElementById('userStatus');
+        const statusClass = user.status || 'active';
+        statusElement.className = `badge status-badge ${statusClass}`;
+        statusElement.textContent = {
+            'active': 'Actif',
+            'inactive': 'Inactif',
+            'archived': 'Archivé'
+        }[statusClass] || 'Actif';
+
+        // Financial info
+        document.getElementById('userSalary').textContent = user.salary ?
+            '€' + parseFloat(user.salary).toLocaleString('fr-FR') : '-';
+        document.getElementById('userTJM').textContent = user.tjm ?
+            '€' + parseFloat(user.tjm).toLocaleString('fr-FR') : '-';
+        document.getElementById('userVacation').textContent = user.vacation_balance ?
+            user.vacation_balance + ' jours' : '-';
+
+        // Load documents and payslips
+        loadUserDocuments(user.id);
+        loadUserPayslips(user.id);
+
+        // Show modal
+        new bootstrap.Modal(document.getElementById('userDetailsModal')).show();
+    }
+
+    // ========== FONCTIONS NOUVELLE MODAL GLASSMORPHISM ==========
+
+    // Fonction pour afficher un utilisateur dans la nouvelle modal
+    function viewUser(userId) {
+        // Récupérer l'utilisateur depuis le cache ou via API
+        let user = null;
+
+        if (window.usersManager && window.usersManager.state.cache.size > 0) {
+            for (let [key, data] of window.usersManager.state.cache) {
+                if (data.users) {
+                    user = data.users.find(u => u.id == userId);
+                    if (user) break;
+                }
+            }
+        }
+
+        if (!user) {
+            fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId, {
+                method: 'GET',
+                headers: {'Accept': 'application/json'}
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.user) {
+                    showUserModal(data.user);
+                } else {
+                    console.error('User not found');
+                }
+            })
+            .catch(error => console.error('Error loading user:', error));
+            return;
+        }
+
+        showUserModal(user);
+    }
+
+    // Afficher la modal en mode VIEW avec les données utilisateur
+    function showUserModal(user) {
+        if (!user) return;
+
+        currentViewUser = user;
+        const client = clients.find(c => c.id == user.assignmentId);
+
+        // Mettre à jour le titre
+        document.getElementById('userModalTitle').textContent = `${user.first_name} ${user.last_name}`;
+        document.getElementById('userModalSubtitle').textContent = 'Visualisation des informations';
+
+        // Stocker l'ID de l'utilisateur
+        document.getElementById('userId').value = user.id;
+
+        // Infos personnelles (colonne 1)
+        document.getElementById('viewUserFullName').textContent = `${user.first_name} ${user.last_name}`;
+        document.getElementById('viewUserPosition').textContent = user.position || user.role || '-';
+        document.getElementById('viewUserCivility').textContent = user.civility || '-';
+        document.getElementById('viewUserReferenceInterne').textContent = user.reference_interne || '-';
+        document.getElementById('viewUserMatricule').textContent = user.matricule || '-';
+        document.getElementById('viewUserEmail1').textContent = user.email1 || user.email || '-';
+        document.getElementById('viewUserEmail2').textContent = user.email2 || '-';
+        document.getElementById('viewUserPhone1').textContent = user.phone1 || user.phone || '-';
+        document.getElementById('viewUserPhone2').textContent = user.phone2 || '-';
+        document.getElementById('viewUserBirthdate').textContent = user.birthdate || '-';
+        document.getElementById('viewUserNationality').textContent = user.nationality || '-';
+
+        // Adresse complète
+        if (user.address || user.postal_code || user.city) {
+            document.getElementById('viewUserAddress').textContent = user.address || '-';
+            document.getElementById('viewUserAddressDetails').textContent =
+                `${user.postal_code || ''} ${user.city || ''}`.trim() || '-';
+        } else {
+            document.getElementById('viewUserAddress').textContent = '-';
+            document.getElementById('viewUserAddressDetails').textContent = '-';
+        }
+
+        // Badge statut
+        const statusBadge = document.getElementById('viewUserStatusBadge');
+        const statusClass = user.status || 'active';
+        statusBadge.textContent = {
+            'active': 'Actif',
+            'inactive': 'Inactif',
+            'archived': 'Archivé'
+        }[statusClass] || 'Actif';
+        statusBadge.style.background = statusClass === 'active' ? 'rgba(16, 220, 96, 0.2)' : 'rgba(255, 77, 79, 0.2)';
+        statusBadge.style.color = statusClass === 'active' ? '#10dc60' : '#ff4d4f';
+
+        // Infos professionnelles (colonne 2)
+        document.getElementById('viewUserRole').textContent = user.role || 'consultant';
+        document.getElementById('viewUserTypeConsultant').textContent = user.type_consultant || '-';
+        document.getElementById('viewUserEtat').textContent = user.etat || '-';
+        document.getElementById('viewUserClient').textContent = client ? client.name : '-';
+        document.getElementById('viewUserProject').textContent = user.projet || user.project || '-';
+        document.getElementById('viewUserContractType').textContent = user.contract_type || user.contractType || '-';
+        document.getElementById('viewUserStartDate').textContent = user.start_date || '-';
+        document.getElementById('viewUserAvailability').textContent = user.availability || '-';
+        document.getElementById('viewUserMobility').textContent = user.mobility || '-';
+        document.getElementById('viewUserAnciennete').textContent = user.anciennete || '-';
+
+        // Rémunération
+        document.getElementById('viewUserSalary').textContent = user.salary ?
+            '€' + parseFloat(user.salary).toLocaleString('fr-FR') : '-';
+        document.getElementById('viewUserTJM').textContent = user.tjm ?
+            '€' + parseFloat(user.tjm).toLocaleString('fr-FR') : '-';
+        document.getElementById('viewUserDevise').textContent = user.devise || 'EUR';
+        document.getElementById('viewUserTarifHT').textContent = user.tarif_ht ?
+            '€' + parseFloat(user.tarif_ht).toLocaleString('fr-FR') : '-';
+
+        // Compétences & Formation (colonne 3)
+        document.getElementById('viewUserSkills').textContent = user.competences || user.skills || '-';
+        document.getElementById('viewUserFormation').textContent = user.formation || '-';
+        document.getElementById('viewUserDiplomes').textContent = user.diplomes || '-';
+        document.getElementById('viewUserExperience').textContent = user.experience || '-';
+        document.getElementById('viewUserTools').textContent = user.outils || user.tools || '-';
+        document.getElementById('viewUserLanguages').textContent = user.langues || user.languages || '-';
+        document.getElementById('viewUserSecteurs').textContent = user.secteurs || '-';
+
+        // Administratif (colonne 3 suite)
+        document.getElementById('viewUserRGPD').textContent = user.rgpd || '-';
+        document.getElementById('viewUserDroitImage').textContent = user.droit_image || '-';
+        const positionActiveEl = document.getElementById('viewUserPositionActive');
+        if (user.position_active == 1 || user.position_active === true) {
+            positionActiveEl.textContent = 'Oui';
+            positionActiveEl.style.background = 'rgba(16, 220, 96, 0.2)';
+            positionActiveEl.style.color = '#10dc60';
+        } else {
+            positionActiveEl.textContent = 'Non';
+            positionActiveEl.style.background = 'rgba(255, 77, 79, 0.2)';
+            positionActiveEl.style.color = '#ff4d4f';
+        }
+        document.getElementById('viewUserCandidatRef').textContent = user.candidat_reference || '-';
+        document.getElementById('viewUserNbCV').textContent = user.nb_cv || '0';
+
+        // S'assurer que le mode VIEW est affiché
+        document.getElementById('userViewMode').style.display = 'block';
+        document.getElementById('userEditMode').style.display = 'none';
+        document.getElementById('viewModeButtons').style.display = 'flex';
+        document.getElementById('editModeButtons').style.display = 'none';
+
+        // Charger les documents (si la fonction existe)
+        if (typeof loadUserDocuments === 'function') {
+            const docsContainer = document.getElementById('viewUserDocuments');
+            if (docsContainer) {
+                docsContainer.innerHTML = '<div class="text-center"><div class="spinner-border spinner-border-sm"></div></div>';
+                // Appeler la fonction de chargement des documents
+                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/user/' + user.id)
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success && data.documents && data.documents.length > 0) {
+                            let html = '<div style="display: flex; flex-direction: column; gap: 0.5rem;">';
+                            data.documents.forEach(doc => {
+                                html += `
+                                    <div style="padding: 0.5rem; background: rgba(255, 255, 255, 0.05); border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1);">
+                                        <i class="bi bi-file-earmark-pdf text-danger"></i>
+                                        <span style="margin-left: 0.5rem; color: rgba(255, 255, 255, 0.95);">${doc.name || doc.filename}</span>
+                                    </div>
+                                `;
+                            });
+                            html += '</div>';
+                            docsContainer.innerHTML = html;
+                        } else {
+                            docsContainer.innerHTML = '<p style="color: rgba(255, 255, 255, 0.6);">Aucun document disponible</p>';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error loading documents:', error);
+                        docsContainer.innerHTML = '<p style="color: rgba(255, 255, 255, 0.6);">Aucun document disponible</p>';
+                    });
+            }
+        }
+
+        // Afficher la modal
+        const modalElement = document.getElementById('userModal');
+        const modalInstance = new bootstrap.Modal(modalElement);
+        modalInstance.show();
+
+        // Ajouter un event listener explicite pour le bouton de fermeture
+        const closeBtn = document.getElementById('modalCloseBtn');
+        if (closeBtn) {
+            closeBtn.onclick = function() {
+                modalInstance.hide();
+                // Réinitialiser le mode VIEW au cas où on était en mode EDIT
+                if (document.getElementById('userEditMode').style.display !== 'none') {
+                    cancelEditMode();
+                }
+            };
+        }
+    }
+
+    // Passer en mode édition
+    function toggleEditMode() {
+        if (!currentViewUser) return;
+
+        const user = currentViewUser;
+
+        // Changer le titre
+        document.getElementById('userModalTitle').textContent = `Édition - ${user.first_name} ${user.last_name}`;
+        document.getElementById('userModalSubtitle').textContent = 'Modification des informations';
+
+        // Pré-remplir tous les champs du formulaire
+        // TAB 1 - Général
+        document.getElementById('edit_civility').value = user.civility || '';
+        document.getElementById('edit_first_name').value = user.first_name || '';
+        document.getElementById('edit_last_name').value = user.last_name || '';
+        document.getElementById('edit_reference_interne').value = user.reference_interne || '';
+        document.getElementById('edit_matricule').value = user.matricule || '';
+        document.getElementById('edit_email1').value = user.email1 || user.email || '';
+        document.getElementById('edit_email2').value = user.email2 || '';
+        document.getElementById('edit_email3').value = user.email3 || '';
+        document.getElementById('edit_phone1').value = user.phone1 || user.phone || '';
+        document.getElementById('edit_phone2').value = user.phone2 || '';
+        document.getElementById('edit_address').value = user.address || '';
+        document.getElementById('edit_address2').value = user.address2 || '';
+        document.getElementById('edit_postal_code').value = user.postal_code || '';
+        document.getElementById('edit_city').value = user.city || '';
+        document.getElementById('edit_country').value = user.country || '';
+        document.getElementById('edit_birthdate').value = user.birthdate || '';
+        document.getElementById('edit_nationality').value = user.nationality || '';
+
+        // TAB 2 - Professionnel
+        document.getElementById('edit_role').value = user.role || '';
+        document.getElementById('edit_contract_type').value = user.contract_type || user.contractType || '';
+        document.getElementById('edit_is_staff').checked = user.is_staff == 1 || user.is_staff === true;
+        document.getElementById('edit_position').value = user.position || '';
+        document.getElementById('edit_type_consultant').value = user.type_consultant || user.consultant_type || '';
+        document.getElementById('edit_etat').value = user.etat || user.state || '';
+        document.getElementById('edit_assignment_id').value = user.assignmentId || '';
+        document.getElementById('edit_project').value = user.projet || user.project || '';
+        document.getElementById('edit_start_date').value = user.start_date || '';
+        document.getElementById('edit_availability').value = user.availability || '';
+        document.getElementById('edit_mobility').value = user.mobility || '';
+        document.getElementById('edit_anciennete').value = user.anciennete || user.seniority || '';
+        document.getElementById('edit_status').value = user.status || 'active';
+
+        // Charger les clients dans le select
+        const clientSelect = document.getElementById('edit_assignment_id');
+        if (clientSelect && clients && clients.length > 0) {
+            clientSelect.innerHTML = '<option value="">Aucun client</option>';
+            clients.forEach(client => {
+                const selected = user.assignmentId == client.id ? 'selected' : '';
+                clientSelect.innerHTML += `<option value="${client.id}" ${selected}>${client.name}</option>`;
+            });
+        }
+
+        // TAB 3 - Financier
+        document.getElementById('edit_salary').value = user.salary || '';
+        document.getElementById('edit_tjm').value = user.tjm || '';
+        document.getElementById('edit_devise').value = user.devise || 'EUR';
+        document.getElementById('edit_tarif_ht').value = user.tarif_ht || '';
+
+        // TAB 4 - Compétences
+        document.getElementById('edit_skills').value = user.competences || user.skills || '';
+        document.getElementById('edit_formation').value = user.formation || '';
+        document.getElementById('edit_diplomes').value = user.diplomes || '';
+        document.getElementById('edit_experience').value = user.experience || '';
+        document.getElementById('edit_tools').value = user.outils || user.tools || '';
+        document.getElementById('edit_languages').value = user.langues || user.languages || '';
+        document.getElementById('edit_secteurs').value = user.secteurs || '';
+
+        // TAB 5 - Administratif
+        document.getElementById('edit_rgpd').value = user.rgpd || '';
+        document.getElementById('edit_droit_image').value = user.droit_image || '';
+        document.getElementById('edit_position_active').checked = user.position_active == 1 || user.position_active === true;
+        document.getElementById('edit_etat_motif').value = user.etat_motif || '';
+        document.getElementById('edit_motif_commentaire').value = user.motif_commentaire || '';
+        document.getElementById('edit_candidat_reference').value = user.candidat_reference || '';
+        document.getElementById('edit_nb_cv').value = user.nb_cv || '0';
+
+        // TAB 6 - Sécurité (laisser vides par défaut pour la sécurité)
+        document.getElementById('edit_password').value = '';
+        document.getElementById('edit_password_confirm').value = '';
+
+        // Basculer l'affichage
+        document.getElementById('userViewMode').style.display = 'none';
+        document.getElementById('userEditMode').style.display = 'block';
+        document.getElementById('viewModeButtons').style.display = 'none';
+        document.getElementById('editModeButtons').style.display = 'flex';
+    }
+
+    // Annuler l'édition et revenir au mode VIEW
+    function cancelEditMode() {
+        if (!currentViewUser) return;
+
+        // Réinitialiser le titre
+        document.getElementById('userModalTitle').textContent = `${currentViewUser.first_name} ${currentViewUser.last_name}`;
+        document.getElementById('userModalSubtitle').textContent = 'Visualisation des informations';
+
+        // Basculer l'affichage
+        document.getElementById('userViewMode').style.display = 'block';
+        document.getElementById('userEditMode').style.display = 'none';
+        document.getElementById('viewModeButtons').style.display = 'flex';
+        document.getElementById('editModeButtons').style.display = 'none';
+
+        // Réinitialiser le formulaire
+        document.getElementById('userForm').reset();
+    }
+
+    // Sauvegarder les modifications de l'utilisateur
+    function saveUserFromModal() {
+        const form = document.getElementById('userForm');
+
+        // Valider le formulaire
+        if (!form.checkValidity()) {
+            form.classList.add('was-validated');
+            return;
+        }
+
+        const userId = document.getElementById('userId').value;
+        const formData = new FormData(form);
+
+        // Désactiver le bouton de sauvegarde pendant l'envoi
+        const saveBtn = event.target;
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="bi bi-hourglass-split me-2"></i>Enregistrement...';
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/update/' + userId, {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Afficher notification de succès
+                if (typeof showNotification === 'function') {
+                    showNotification('Utilisateur modifié avec succès', 'success');
+                }
+
+                // Recharger les données utilisateur
+                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId)
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success && data.user) {
+                            currentViewUser = data.user;
+                            showUserModal(data.user);
+
+                            // Recharger la liste des utilisateurs
+                            if (typeof loadUsers === 'function') {
+                                loadUsers();
+                            }
+                        }
+                    });
+
+                // Fermer la modal après 1 seconde
+                setTimeout(() => {
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('userModal'));
+                    if (modal) modal.hide();
+                }, 1000);
+            } else {
+                if (typeof showNotification === 'function') {
+                    showNotification(data.error || 'Erreur lors de la modification', 'error');
+                }
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Enregistrer';
+            }
+        })
+        .catch(error => {
+            console.error('Error saving user:', error);
+            if (typeof showNotification === 'function') {
+                showNotification('Erreur de connexion', 'error');
+            }
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Enregistrer';
+        });
+    }
+
+    // Load user documents
+    function loadUserDocuments(userId) {
+        const container = document.getElementById('userDocuments');
+        container.innerHTML = '<div class="text-center"><div class="spinner-border spinner-border-sm"></div></div>';
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/user/' + userId, {
+            method: 'GET'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.documents && data.documents.length > 0) {
+                let html = '';
+                data.documents.forEach(doc => {
+                    html += `
+                        <div class="document-item">
+                            <i class="bi bi-file-earmark-pdf text-danger"></i>
+                            <span class="ms-2">${doc.name || doc.filename}</span>
+                            <small class="text-muted d-block">
+                                ${doc.type || ''} - ${formatDate(doc.created_at)}
+                            </small>
+                        </div>
+                    `;
+                });
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = '<p class="text-muted text-center">Aucun document</p>';
+            }
+        })
+        .catch(error => {
+            console.error('Error loading documents:', error);
+            container.innerHTML = '<p class="text-muted text-center">Aucun document</p>';
+        });
+    }
+
+    // Load user payslips
+    function loadUserPayslips(userId) {
+        const container = document.getElementById('userPayslips');
+        container.innerHTML = '<div class="text-center"><div class="spinner-border spinner-border-sm"></div></div>';
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/payslips/user/' + userId, {
+            method: 'GET'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.payslips && data.payslips.length > 0) {
+                let html = '';
+                data.payslips.forEach(payslip => {
+                    const viewed = payslip.is_viewed ? 'text-muted' : 'fw-bold text-dark';
+                    html += `
+                        <div class="document-item ${viewed}">
+                            <i class="bi bi-cash-stack text-success"></i>
+                            <span class="ms-2">${payslip.month_year || payslip.period}</span>
+                            ${!payslip.is_viewed ? '<span class="badge bg-danger ms-2">Nouveau</span>' : ''}
+                            <small class="text-muted d-block">
+                                ${formatDate(payslip.uploaded_at)}
+                            </small>
+                        </div>
+                    `;
+                });
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = '<p class="text-muted text-center">Aucune fiche de paie</p>';
+            }
+        })
+        .catch(error => {
+            console.error('Error loading payslips:', error);
+            container.innerHTML = '<p class="text-muted text-center">Aucune fiche de paie</p>';
+        });
+    }
+
+    // Calcul automatique de la marge
+    function calculateMargin() {
+        const salary = parseFloat(document.getElementById('salary').value) || 0;
+        const tjm = parseFloat(document.getElementById('tjm').value) || 0;
+        const country = document.getElementById('country').value || 'France';
+
+        if (salary > 0 && tjm > 0) {
+            // Utiliser la même logique que le backend
+            const workDaysPerMonth = 18;
+            const chargesRate = country === 'France' ? 0.45 : 0.30;
+            const coutEmployeur = salary * (1 + chargesRate);
+            const revenu = tjm * workDaysPerMonth;
+            const marge = revenu - coutEmployeur;
+            const tauxMarge = (marge / revenu) * 100;
+
+            const marginEl = document.getElementById('estimatedMargin');
+            const percentEl = document.getElementById('marginPercentage');
+
+            if (marginEl && percentEl) {
+                marginEl.textContent = '€' + Math.round(marge).toLocaleString('fr-FR');
+                percentEl.textContent = tauxMarge.toFixed(1) + '%';
+
+                // Colorer selon le taux
+                if (tauxMarge > 30) {
+                    marginEl.style.color = '#10b981';
+                } else if (tauxMarge > 15) {
+                    marginEl.style.color = '#f59e0b';
+                } else {
+                    marginEl.style.color = '#ef4444';
+                }
+            }
+        } else {
+            document.getElementById('estimatedMargin').textContent = '-';
+            document.getElementById('marginPercentage').textContent = '-';
+        }
+    }
+
+    // Évaluation de la force du mot de passe
+    function evaluatePasswordStrength() {
+        const password = document.getElementById('password').value;
+        const strengthBar = document.getElementById('passwordStrengthBar');
+        const strengthText = document.getElementById('passwordStrengthText');
+
+        if (!password) {
+            strengthBar.style.width = '0%';
+            strengthText.textContent = '';
+            return;
+        }
+
+        let strength = 0;
+
+        // Longueur
+        if (password.length >= 8) strength += 25;
+        if (password.length >= 12) strength += 25;
+
+        // Complexité
+        if (/[a-z]/.test(password) && /[A-Z]/.test(password)) strength += 25;
+        if (/[0-9]/.test(password)) strength += 12.5;
+        if (/[^a-zA-Z0-9]/.test(password)) strength += 12.5;
+
+        strengthBar.style.width = strength + '%';
+
+        if (strength < 30) {
+            strengthBar.className = 'progress-bar bg-danger';
+            strengthText.textContent = 'Faible';
+        } else if (strength < 60) {
+            strengthBar.className = 'progress-bar bg-warning';
+            strengthText.textContent = 'Moyen';
+        } else if (strength < 80) {
+            strengthBar.className = 'progress-bar bg-info';
+            strengthText.textContent = 'Bon';
+        } else {
+            strengthBar.className = 'progress-bar bg-success';
+            strengthText.textContent = 'Excellent';
+        }
+    }
+
+    // Validation du mot de passe
+    function validatePasswordMatch() {
+        const password = document.getElementById('password').value;
+        const confirmPassword = document.getElementById('confirm_password').value;
+        const confirmInput = document.getElementById('confirm_password');
+
+        if (confirmPassword && password !== confirmPassword) {
+            confirmInput.classList.add('is-invalid');
+            return false;
+        } else {
+            confirmInput.classList.remove('is-invalid');
+            return true;
+        }
+    }
+
+    // Event listeners pour les calculs et validations
+    document.addEventListener('DOMContentLoaded', function() {
+        // Calcul de marge
+        const salaryInput = document.getElementById('salary');
+        const tjmInput = document.getElementById('tjm');
+        const countrySelect = document.getElementById('country');
+
+        if (salaryInput) salaryInput.addEventListener('input', calculateMargin);
+        if (tjmInput) tjmInput.addEventListener('input', calculateMargin);
+        if (countrySelect) countrySelect.addEventListener('change', calculateMargin);
+
+        // Force du mot de passe
+        const passwordInput = document.getElementById('password');
+        const confirmPasswordInput = document.getElementById('confirm_password');
+
+        if (passwordInput) passwordInput.addEventListener('input', evaluatePasswordStrength);
+        if (confirmPasswordInput) confirmPasswordInput.addEventListener('input', validatePasswordMatch);
+
+        // Style actif pour les onglets
+        const navLinks = document.querySelectorAll('.nav-pills .nav-link');
+        navLinks.forEach(link => {
+            link.addEventListener('click', function() {
+                navLinks.forEach(l => l.style.background = '');
+                this.style.background = 'rgba(0, 191, 255, 0.2)';
+            });
+        });
+    });
+
+    // NOTE: Les anciennes fonctions editUser() et showEditUserModal() ont été supprimées
+    // car elles utilisaient l'ancienne modal addUserModal qui n'existe plus.
+    // Utiliser maintenant viewUser() qui gère la nouvelle modal glassmorphism unifiée.
+
+    // Toggle edit mode in combined modal
+    // NOTE: Fonction toggleEditMode désactivée - version dupliquée avec mauvais IDs
+    // La vraie fonction toggleEditMode est à la ligne 2471 et utilise les bons IDs
+    /*
+    function toggleEditMode() {
+        const viewMode = document.getElementById('viewMode');
+        const editMode = document.getElementById('editMode');
+        const btnToggleEdit = document.getElementById('btnToggleEdit');
+        const btnSaveUser = document.getElementById('btnSaveUser');
+        const btnCancelEdit = document.getElementById('btnCancelEdit');
+        const subtitle = document.getElementById('userDetailsSubtitle');
+
+        if (!currentViewUser) return;
+
+        // Passer en mode édition
+        viewMode.style.display = 'none';
+        editMode.style.display = 'block';
+        btnToggleEdit.style.display = 'none';
+        btnSaveUser.style.display = 'inline-block';
+        btnCancelEdit.style.display = 'inline-block';
+        subtitle.textContent = 'Modification des informations';
+
+        // Remplir le formulaire avec les données actuelles
+        populateEditForm(currentViewUser);
+    }
+    */
+
+    // NOTE: Fonction cancelEditMode() DUPLIQUÉE SUPPRIMÉE
+    // Elle utilisait l'ancienne modal (viewMode, editMode, userFormEdit, userDetailsSubtitle)
+    // La vraie fonction cancelEditMode est à la ligne 2669 et utilise les bons IDs
+
+    // NOTE: Fonction populateEditForm() DUPLIQUÉE - ANCIENNE MODAL - NON UTILISÉE
+    /*
+    function populateEditForm_OLD(user) {
+        // Général
+        document.getElementById('userIdEdit').value = user.id || '';
+        document.getElementById('civility_edit').value = user.civility || '';
+        document.getElementById('reference_interne_edit').value = user.reference_interne || '';
+        document.getElementById('matricule_edit').value = user.matricule || '';
+        document.getElementById('first_name_edit').value = user.first_name || '';
+        document.getElementById('last_name_edit').value = user.last_name || '';
+        document.getElementById('email_edit').value = user.email || '';
+        document.getElementById('phone_edit').value = user.phone || '';
+        document.getElementById('address_edit').value = user.address || '';
+        document.getElementById('postal_code_edit').value = user.postal_code || '';
+        document.getElementById('city_edit').value = user.city || '';
+        document.getElementById('country_edit').value = user.country || 'France';
+        document.getElementById('email2_edit').value = user.email2 || '';
+        document.getElementById('email3_edit').value = user.email3 || '';
+        document.getElementById('phone2_edit').value = user.phone2 || '';
+        document.getElementById('address2_edit').value = user.address2 || '';
+
+        // Professionnel
+        document.getElementById('consultant_type_edit').value = user.consultant_type || '';
+        document.getElementById('state_edit').value = user.state || '';
+        document.getElementById('agency_edit').value = user.agency || '';
+        document.getElementById('role_edit').value = user.role || 'consultant';
+        document.getElementById('position_edit').value = user.position || '';
+        document.getElementById('assignmentId_edit').value = user.assignmentId || '';
+        document.getElementById('projet_edit').value = user.projet || '';
+        document.getElementById('contractType_edit').value = user.contractType || 'CDI';
+        document.getElementById('start_date_edit').value = user.start_date || '';
+        document.getElementById('status_edit').value = user.status || 'active';
+        document.getElementById('availability_edit').value = user.availability || '';
+        document.getElementById('mobility_edit').value = user.mobility || '';
+        document.getElementById('state_reason_edit').value = user.state_reason || '';
+        document.getElementById('reason_comment_edit').value = user.reason_comment || '';
+
+        // Financier
+        document.getElementById('currency_edit').value = user.currency || 'EUR';
+        document.getElementById('rate_ht_edit').value = user.rate_ht || '';
+        document.getElementById('salary_edit').value = user.salary || '';
+        document.getElementById('tjm_edit').value = user.tjm || '';
+
+        // Compétences
+        document.getElementById('skills_edit').value = user.skills || '';
+        document.getElementById('application_domain_edit').value = user.application_domain || '';
+        document.getElementById('education_edit').value = user.education || '';
+        document.getElementById('diplomas_edit').value = user.diplomas || '';
+        document.getElementById('experience_edit').value = user.experience || '';
+        document.getElementById('tools_edit').value = user.tools || '';
+        document.getElementById('languages_edit').value = user.languages || '';
+        document.getElementById('sectors_edit').value = user.sectors || '';
+
+        // Administratif
+        document.getElementById('rgpd_consent_edit').value = user.rgpd_consent || '';
+        document.getElementById('image_rights_edit').value = user.image_rights || '';
+        document.getElementById('candidate_reference_edit').value = user.candidate_reference || '';
+        document.getElementById('nb_cv_edit').value = user.nb_cv || '';
+        document.getElementById('seniority_edit').value = user.seniority || '';
+        document.getElementById('active_position_edit').checked = user.active_position == 1 || user.active_position == '1' || false;
+
+        // Calculer la marge
+        calculateMarginEdit();
+    }
+    */
+
+    // NOTE: Fonction calculateMarginEdit() DUPLIQUÉE - ANCIENNE MODAL - NON UTILISÉE
+    /*
+    function calculateMarginEdit_OLD() {
+        const salary = parseFloat(document.getElementById('salary_edit').value) || 0;
+        const tjm = parseFloat(document.getElementById('tjm_edit').value) || 0;
+        const country = document.getElementById('country_edit').value || 'France';
+
+        if (salary > 0 && tjm > 0) {
+            const workDaysPerMonth = 18;
+            const chargesRate = country === 'France' ? 0.45 : 0.30;
+            const coutEmployeur = salary * (1 + chargesRate);
+            const revenu = tjm * workDaysPerMonth;
+            const marge = revenu - coutEmployeur;
+            const tauxMarge = (marge / revenu) * 100;
+
+            const marginEl = document.getElementById('estimatedMarginEdit');
+            const percentEl = document.getElementById('marginPercentageEdit');
+
+            if (marginEl && percentEl) {
+                marginEl.textContent = '€' + Math.round(marge).toLocaleString('fr-FR');
+                percentEl.textContent = tauxMarge.toFixed(1) + '%';
+
+                // Colorer selon le taux
+                if (tauxMarge > 30) {
+                    marginEl.style.color = '#10b981';
+                } else if (tauxMarge > 15) {
+                    marginEl.style.color = '#f59e0b';
+                } else {
+                    marginEl.style.color = '#ef4444';
+                }
+            }
+        } else {
+            document.getElementById('estimatedMarginEdit').textContent = '-';
+            document.getElementById('marginPercentageEdit').textContent = '-';
+        }
+    }
+    */
+
+    // NOTE: Fonction saveUserFromModal() DUPLIQUÉE - ANCIENNE MODAL - NON UTILISÉE
+    // La vraie fonction saveUserFromModal est à la ligne 2687 et utilise userForm (pas userFormEdit)
+    /*
+    async function saveUserFromModal_OLD() {
+        const form = document.getElementById('userFormEdit');
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
+
+        const userId = document.getElementById('userIdEdit').value;
+        const formData = new FormData(form);
+        const data = Object.fromEntries(formData.entries());
+
+        // Validation des mots de passe
+        if (data.password && data.password !== data.confirm_password) {
+            GlassNotification.show('Les mots de passe ne correspondent pas', 'error');
+            return;
+        }
+
+        // Supprimer confirm_password des données envoyées
+        delete data.confirm_password;
+
+        // Si le mot de passe est vide, le supprimer
+        if (!data.password) {
+            delete data.password;
+        }
+
+        try {
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/update/' + userId, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                GlassNotification.show('Utilisateur mis à jour avec succès', 'success');
+
+                // Rafraîchir les données
+                if (window.usersManager) {
+                    await window.usersManager.loadUsers();
+                } else {
+                    loadUsers();
+                }
+
+                // Fermer le modal
+                bootstrap.Modal.getInstance(document.getElementById('userDetailsModal')).hide();
+            } else {
+                GlassNotification.show(result.error || 'Erreur lors de la mise à jour', 'error');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            GlassNotification.show('Erreur de connexion', 'error');
+        }
+    }
+    */
+
+    // Delete user
+    async function deleteUser(userId) {
+        const confirmed = await GlassNotification.showConfirm('Êtes-vous sûr de vouloir supprimer cet utilisateur ?', 'Supprimer', 'Annuler');
+        if (!confirmed) return;
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: `user_id=${userId}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('Utilisateur supprimé avec succès');
+                loadUsers();
+            } else {
+                showNotification(data.error || 'Erreur', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Erreur de connexion', 'error');
+        });
+    }
+
+    // TODO: Réimplémenter la modal de création d'utilisateur avec glassmorphism
+    // Pour l'instant commenté car addUserModal n'existe plus
+    /*
+    function openUserModal(userId = null) {
+        const isEdit = userId !== null;
+        const modal = new bootstrap.Modal(document.getElementById('addUserModal'));
+
+        // Réinitialiser le formulaire
+        document.getElementById('userForm').reset();
+        document.getElementById('userId').value = userId || '';
+
+        // Réinitialiser les tabs
+        document.querySelectorAll('.nav-pills .nav-link').forEach((link, index) => {
+            link.classList.toggle('active', index === 0);
+            link.style.background = '';
+        });
+        document.querySelectorAll('.tab-pane').forEach((pane, index) => {
+            pane.classList.toggle('show', index === 0);
+            pane.classList.toggle('active', index === 0);
+        });
+
+        // Mettre à jour le titre et le bouton
+        document.getElementById('modalTitle').textContent = isEdit ? 'Modifier l\'utilisateur' : 'Nouvel utilisateur';
+        document.getElementById('saveUserBtn').innerHTML = isEdit ?
+            '<i class="bi bi-check-lg me-2"></i>Enregistrer les modifications' :
+            '<i class="bi bi-person-plus me-2"></i>Créer l\'utilisateur';
+
+        // Si édition, charger les données
+        if (isEdit) {
+            // Essayer de récupérer depuis le cache ou faire une requête
+            let user = null;
+            if (window.usersManager) {
+                user = window.usersManager.findUserInCache(userId);
+            }
+
+            if (!user) {
+                // Requête pour récupérer les données
+                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId)
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success && data.user) {
+                            populateUserForm(data.user);
+                        }
+                    });
+            } else {
+                populateUserForm(user);
+            }
+        }
+
+        // Charger les clients pour le dropdown
+        loadClientsForDropdown();
+
+        // Afficher la modal
+        modal.show();
+    }
+
+    // Remplir le formulaire avec les données utilisateur
+    function populateUserForm(user) {
+        // Onglet Général
+        document.getElementById('first_name').value = user.first_name || '';
+        document.getElementById('last_name').value = user.last_name || '';
+        document.getElementById('email').value = user.email || '';
+        document.getElementById('phone').value = user.phone || '';
+        document.getElementById('address').value = user.address || '';
+        document.getElementById('postal_code').value = user.postal_code || '';
+        document.getElementById('city').value = user.city || '';
+        document.getElementById('country').value = user.country || 'France';
+
+        // Onglet Professionnel
+        document.getElementById('role').value = user.role || 'consultant';
+        document.getElementById('position').value = user.position || '';
+        document.getElementById('assignmentId').value = user.assignmentId || '';
+        document.getElementById('projet').value = user.projet || '';
+        document.getElementById('contractType').value = user.contractType || 'CDI';
+        document.getElementById('start_date').value = user.start_date || '';
+        document.getElementById('status').value = user.status || 'active';
+
+        // Onglet Financier
+        document.getElementById('salary').value = user.salary || '';
+        document.getElementById('tjm').value = user.tjm || '';
+
+        // Pas de mot de passe en édition
+        document.getElementById('password').value = '';
+        document.getElementById('confirm_password').value = '';
+
+        // Calculer la marge
+        calculateMargin();
+    }
+
+    // Charger les clients pour le dropdown
+    function loadClientsForDropdown() {
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'}
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.clients) {
+                const select = document.getElementById('assignmentId');
+                select.innerHTML = '<option value="">Aucun client</option>';
+                data.clients.forEach(client => {
+                    select.innerHTML += `<option value="${client.id}">${client.name}</option>`;
+                });
+            }
+        });
+    }
+    */
+
+    // Adapter les fonctions existantes - VERSION TEMPORAIRE
+    function createUser() {
+        // TODO: Réimplémenter avec une modal glassmorphism pour créer un user
+        if (typeof GlassNotification !== 'undefined') {
+            GlassNotification.showAlert('Fonctionnalité de création en cours de réimplémentation', 'info');
+        } else {
+            alert('Fonctionnalité de création en cours de réimplémentation');
+        }
+    }
+
+    // Fonction saveUser commentée car elle utilise addUserModal
+    /*
+    function saveUser() {
+        const form = document.getElementById('userForm');
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
+
+        const formData = new FormData(form);
+        const endpoint = editingUser ? '/api/users/update' : '/api/users/create';
+
+        fetch(endpoint, {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification(editingUser ? 'Utilisateur modifié' : 'Utilisateur ajouté');
+                bootstrap.Modal.getInstance(document.getElementById('addUserModal')).hide();
+                resetForm();
+                loadUsers();
+            } else {
+                showNotification(data.error || 'Erreur', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Erreur de connexion', 'error');
+        });
+    }
+    */
+
+    // Export users
+    function exportUsers() {
+        window.location.href = config.basePath + '/api/users/export';
+    }
+
+    // Reset form
+    function resetForm() {
+        document.getElementById('userForm').reset();
+        document.getElementById('userId').value = '';
+        document.getElementById('modalTitle').textContent = 'Ajouter un Utilisateur';
+        editingUser = null;
+    }
+
+    // Format date
+    function formatDate(dateStr) {
+        if (!dateStr) return '-';
+        const date = new Date(dateStr);
+        return date.toLocaleDateString('fr-FR');
+    }
+
+    // Search filter
+    let searchTimeout;
+    document.getElementById('searchUser').addEventListener('input', function(e) {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+            const search = e.target.value.toLowerCase();
+            const filtered = users.filter(user => {
+                const searchText = `${user.first_name} ${user.last_name} ${user.email}`.toLowerCase();
+                return searchText.includes(search);
+            });
+            displayUsers(filtered);
+        }, 300);
+    });
+
+    // Role filter
+    document.getElementById('filterRole').addEventListener('change', function(e) {
+        filterUsers();
+    });
+
+    // Client filter
+    document.getElementById('filterClient').addEventListener('change', function(e) {
+        filterUsers();
+    });
+
+    // Status filter
+    document.getElementById('filterStatus').addEventListener('change', function(e) {
+        filterUsers();
+    });
+
+    // Combined filter function
+    function filterUsers() {
+        const role = document.getElementById('filterRole').value;
+        const clientId = document.getElementById('filterClient').value;
+        const status = document.getElementById('filterStatus').value;
+
+        let filtered = users;
+
+        if (role) {
+            filtered = filtered.filter(u => u.role === role);
+        }
+
+        if (clientId) {
+            filtered = filtered.filter(u => u.assignmentId == clientId);
+        }
+
+        if (status) {
+            filtered = filtered.filter(u => u.status === status);
+        }
+
+        displayUsers(filtered);
+    }
+
+    // Fonction d'impersonnation (se connecter en tant qu'un autre utilisateur)
+    async function impersonateUser(userId) {
+        if (!isAdmin) {
+            // Utiliser showNotification si elle existe, sinon utiliser GlassNotification.showAlert
+            if (typeof showNotification !== 'undefined') {
+                showNotification('Accès refusé', 'error');
+            } else {
+                await GlassNotification.showAlert('Accès refusé', 'error');
+            }
+            return;
+        }
+
+        const confirmed = await GlassNotification.showConfirm(
+            'Voulez-vous vraiment vous connecter en tant que cet utilisateur ?',
+            'Se connecter',
+            'Annuler'
+        );
+
+        if (!confirmed) return;
+
+        try {
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/impersonate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: `user_id=${userId}`
+            });
+
+            const data = await response.json();
+            console.log('Impersonate response:', data);
+
+            if (data.success) {
+                // Utiliser showNotification si elle existe, sinon utiliser GlassNotification.showAlert
+                if (typeof showNotification !== 'undefined') {
+                    showNotification('Connexion en cours...', 'success');
+                } else {
+                    await GlassNotification.showAlert('Connexion en cours...', 'success');
+                }
+                setTimeout(() => {
+                    window.location.href = data.redirect || '/dashboard';
+                }, 1000);
+            } else {
+                if (typeof showNotification !== 'undefined') {
+                    showNotification(data.error || 'Erreur lors de la connexion', 'error');
+                } else {
+                    await GlassNotification.showAlert(data.error || 'Erreur lors de la connexion', 'error');
+                }
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            if (typeof showNotification !== 'undefined') {
+                showNotification('Erreur de connexion', 'error');
+            } else {
+                await GlassNotification.showAlert('Erreur de connexion', 'error');
+            }
+        }
+    }
+
+    // Reset form when modal is closed
+    // NOTE: addUserModal n'existe plus (supprimée lors du refactoring glassmorphism)
+    // La nouvelle modal userModal gère son propre reset via cancelEditMode()
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', loadUsers);
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

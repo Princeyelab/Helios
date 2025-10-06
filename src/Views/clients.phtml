@@ -1,0 +1,1138 @@
+<?php
+// Détection de l'environnement pour les chemins
+$isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
+$BASE_URL = $isProduction ? '/internal/tools/helios' : '';
+
+
+require_once __DIR__ . '/../helpers.php';
+$title = 'Gestion des Clients - Helios ESN';
+$activePage = 'clients';
+$includeCharts = false;
+$hideNavbarSearch = true; // Hide navbar search for this module
+
+// Module header configuration
+$moduleTitle = 'Clients';
+$moduleIcon = 'bi-building';
+$moduleActions = '
+    <button class="btn btn-primary-glass" data-bs-toggle="modal" data-bs-target="#clientModal" onclick="resetClientForm()">
+        <i class="bi bi-plus-circle"></i> Nouveau Client
+    </button>
+    <button class="btn btn-glass" onclick="exportClients()">
+        <i class="bi bi-download"></i> Exporter
+    </button>
+';
+
+// Include the header component
+ob_start();
+include __DIR__ . '/../Components/module-header.php';
+$pageHeader = ob_get_clean();
+
+ob_start();
+?>
+
+<style>
+/* Clients Premium Glassmorphism Style - Identique au Dashboard */
+@keyframes fadeInScale {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.animate-in {
+    animation: fadeInScale 0.5s ease-out forwards;
+}
+
+/* KPI Cards élégantes */
+.kpi-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 1.75rem;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #00bfff, #0080ff);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.kpi-card:hover::before {
+    opacity: 1;
+}
+
+.kpi-card:hover {
+    transform: translateY(-8px);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+.kpi-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.kpi-value {
+    font-size: 2.25rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    line-height: 1;
+    margin-bottom: 0.5rem;
+    letter-spacing: -0.02em;
+}
+
+.kpi-label {
+    font-size: 0.875rem;
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Chart Cards */
+.chart-card {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 24px;
+    padding: 2rem;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+    transition: all 0.3s ease;
+}
+
+.chart-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+}
+
+.chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+}
+
+.chart-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.chart-subtitle {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+}
+
+.chart-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.chart-action-btn {
+    padding: 0.5rem;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background: rgba(255, 255, 255, 0.5);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.chart-action-btn:hover {
+    background: white;
+    color: var(--text-primary);
+    transform: scale(1.05);
+}
+
+/* Table avec le même design que les KPIs */
+.table-glassmorphism {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 1.75rem;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.table-glassmorphism:hover {
+    transform: translateY(-4px);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+.table-glassmorphism-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.table-glassmorphism-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.95);
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+
+.table-glassmorphism-subtitle {
+    font-size: 0.875rem;
+    color: rgba(255, 255, 255, 0.6);
+    margin-top: 0.25rem;
+}
+
+.table-glassmorphism-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.table-glassmorphism-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.table-glassmorphism-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.95);
+    transform: scale(1.05);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.table-dark-glassmorphism {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.table-dark-glassmorphism thead th {
+    background: rgba(255, 255, 255, 0.03);
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.table-dark-glassmorphism tbody tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    transition: all 0.2s ease;
+}
+
+.table-dark-glassmorphism tbody tr:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.table-dark-glassmorphism tbody td {
+    padding: 1rem;
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.9rem;
+}
+
+.table-dark-glassmorphism .spinner-border {
+    border-color: rgba(255, 255, 255, 0.2);
+    border-right-color: rgba(255, 255, 255, 0.7);
+}
+
+/* Action Buttons - Same as Users Module */
+.btn-action {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 2px;
+    border-radius: 8px !important;
+    transition: all 0.3s ease;
+}
+
+.btn-glass.btn-action {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.btn-glass.btn-action:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.9);
+    transform: scale(1.1);
+}
+
+.btn-glass.btn-action.text-danger {
+    color: #dc3545;
+}
+
+.btn-glass.btn-action.text-danger:hover {
+    background: rgba(220, 53, 69, 0.2);
+    border-color: rgba(220, 53, 69, 0.3);
+    color: #ff6b6b;
+}
+</style>
+
+<!-- KPIs Premium Row -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                <i class="bi bi-building"></i>
+            </div>
+            <div class="kpi-value" id="totalClients">0</div>
+            <div class="kpi-label">Total Clients</div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                <i class="bi bi-trophy"></i>
+            </div>
+            <div class="kpi-value" id="mostProfitableClient">-</div>
+            <div class="kpi-label">Client le plus rentable</div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                <i class="bi bi-currency-euro"></i>
+            </div>
+            <div class="kpi-value" id="avgTjm">0€</div>
+            <div class="kpi-label">TJM Moyen</div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-lg-6">
+        <div class="kpi-card animate-in" style="animation-delay: 0.4s">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                <i class="bi bi-people"></i>
+            </div>
+            <div class="kpi-value" id="placedConsultants">0</div>
+            <div class="kpi-label">Consultants Placés</div>
+        </div>
+    </div>
+</div>
+
+<!-- Clients Container -->
+<div id="clientsContainer">
+    <!-- Table View -->
+    <div id="tableView" class="table-glassmorphism" style="animation: fadeInUp 1s ease-out;">
+        <div class="table-glassmorphism-header">
+            <div>
+                <h5 class="table-glassmorphism-title">Liste des Clients</h5>
+                <p class="table-glassmorphism-subtitle">Gérez vos clients et leurs informations</p>
+            </div>
+            <div class="table-glassmorphism-actions">
+                <button class="table-glassmorphism-btn" onclick="loadClients()">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
+                <button class="table-glassmorphism-btn" onclick="toggleView()">
+                    <i class="bi bi-grid-3x3-gap" id="viewIcon"></i>
+                </button>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table-dark-glassmorphism" id="clientsTable">
+                <thead>
+                    <tr>
+                        <th>Entreprise</th>
+                        <th>Contact Commercial</th>
+                        <th>Contact Comptabilité</th>
+                        <th>TVA</th>
+                        <th>Consultants</th>
+                        <th>TJM Moyen</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="clientsTableBody">
+                    <tr>
+                        <td colspan="7" class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Chargement...</span>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Card View (hidden by default) -->
+    <div id="cardView" class="row d-none">
+        <!-- Cards will be inserted here -->
+    </div>
+</div>
+
+<!-- Client Modal -->
+<div class="modal fade" id="clientModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content glass-modal">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" class="text-dark">
+                    <i class="bi bi-building-add text-dark"></i>
+                    <span id="modalTitle">Nouveau Client</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="clientForm">
+                    <input type="hidden" id="clientId" name="id">
+
+                    <!-- Nav tabs -->
+                    <ul class="nav nav-tabs mb-4" role="tablist">
+                        <li class="nav-item">
+                            <a class="nav-link active" data-bs-toggle="tab" href="#generalTab">
+                                <i class="bi bi-info-circle"></i> Général
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#commercialTab">
+                                <i class="bi bi-briefcase"></i> Commercial
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#comptaTab">
+                                <i class="bi bi-calculator"></i> Comptabilité
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#projectTab">
+                                <i class="bi bi-diagram-3"></i> Projets
+                            </a>
+                        </li>
+                    </ul>
+
+                    <!-- Tab panes -->
+                    <div class="tab-content">
+                        <!-- General Tab -->
+                        <div class="tab-pane fade show active" id="generalTab">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Nom de l'entreprise *</label>
+                                        <input type="text" class="form-control glass-card" id="clientName"
+                                               name="name" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Adresse complète</label>
+                                        <textarea class="form-control glass-card" id="clientAddress"
+                                                  name="address" rows="3"></textarea>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Email principal</label>
+                                        <input type="email" class="form-control glass-card" id="clientEmail"
+                                               name="email">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">N° TVA Intracommunautaire</label>
+                                        <input type="text" class="form-control glass-card" id="clientTva"
+                                               name="tva" placeholder="FR00000000000">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Devise</label>
+                                        <select class="form-select glass-card" id="clientDevise" name="devise">
+                                            <option value="EUR">EUR - Euro</option>
+                                            <option value="USD">USD - Dollar</option>
+                                            <option value="GBP">GBP - Livre Sterling</option>
+                                            <option value="CHF">CHF - Franc Suisse</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Commercial Tab -->
+                        <div class="tab-pane fade" id="commercialTab">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Nom du contact commercial</label>
+                                        <input type="text" class="form-control glass-card"
+                                               id="commercialName" name="commercial_name">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Email commercial</label>
+                                        <input type="email" class="form-control glass-card"
+                                               id="commercialEmail" name="commercial_email">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Téléphone commercial</label>
+                                        <input type="tel" class="form-control glass-card"
+                                               id="commercialTel" name="commercial_tel"
+                                               placeholder="+33 1 23 45 67 89">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Statut client</label>
+                                        <select class="form-select glass-card" id="clientStatus" name="status">
+                                            <option value="prospect">Prospect</option>
+                                            <option value="active">Actif</option>
+                                            <option value="inactive">Inactif</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Comptabilité Tab -->
+                        <div class="tab-pane fade" id="comptaTab">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Email comptabilité</label>
+                                        <input type="email" class="form-control glass-card"
+                                               id="comptaEmail" name="compta_email"
+                                               placeholder="comptabilite@entreprise.com">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Téléphone comptabilité</label>
+                                        <input type="tel" class="form-control glass-card"
+                                               id="comptaTel" name="compta_tel"
+                                               placeholder="+33 1 23 45 67 89">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Délai de paiement (jours)</label>
+                                        <input type="number" class="form-control glass-card"
+                                               id="paymentDelay" name="payment_delay"
+                                               value="30">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Mode de règlement</label>
+                                        <select class="form-select glass-card" id="paymentMode" name="payment_mode">
+                                            <option value="virement">Virement bancaire</option>
+                                            <option value="cheque">Chèque</option>
+                                            <option value="prelevement">Prélèvement</option>
+                                            <option value="autre">Autre</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Projects Tab -->
+                        <div class="tab-pane fade" id="projectTab">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Projet principal</label>
+                                        <input type="text" class="form-control glass-card"
+                                               id="clientProjet" name="projet"
+                                               placeholder="Nom du projet">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Référence commande / PO</label>
+                                        <input type="text" class="form-control glass-card"
+                                               id="referenceCommand" name="reference_command"
+                                               placeholder="PO-2024-001">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">TJM par défaut</label>
+                                        <input type="number" class="form-control glass-card"
+                                               id="defaultTjm" name="default_tjm"
+                                               step="10" placeholder="500">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Notes</label>
+                                        <textarea class="form-control glass-card"
+                                                  id="clientNotes" name="notes" rows="3"
+                                                  placeholder="Informations supplémentaires..."></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-glass" data-bs-dismiss="modal">
+                    <i class="bi bi-x-circle"></i> Annuler
+                </button>
+                <button type="button" class="btn btn-primary-glass" onclick="saveClient()">
+                    <i class="bi bi-check-circle"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- View Client Details Modal -->
+<div class="modal fade" id="viewClientModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content glass-modal">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" class="text-dark">
+                    <i class="bi bi-building text-dark"></i>
+                    <span id="viewClientName"></span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="viewClientContent">
+                <!-- Content will be dynamically inserted -->
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-glass" data-bs-dismiss="modal">
+                    <i class="bi bi-x-circle"></i> Fermer
+                </button>
+                <button type="button" class="btn btn-primary-glass" onclick="editFromView()">
+                    <i class="bi bi-pencil"></i> Modifier
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<script>
+    let clients = [];
+    let currentView = 'table';
+    let currentClientId = null;
+
+    // Load clients
+    async function loadClients() {
+        try {
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list');
+            const data = await response.json();
+
+            if (data.success) {
+                clients = data.clients || data.data || [];
+                updateStats();
+                displayClients();
+            } else {
+                showNotification('Erreur lors du chargement des clients', 'error');
+            }
+        } catch (error) {
+            console.error('Error loading clients:', error);
+            showNotification('Erreur de connexion', 'error');
+        }
+    }
+
+    // Update statistics
+    async function updateStats() {
+        const totalClients = clients.length;
+
+        // Fetch stats from API for most profitable client and TJM moyen from CRA data
+        try {
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/stats');
+            const data = await response.json();
+
+            if (data.success) {
+                // Update most profitable client
+                if (data.mostProfitableClient && data.mostProfitableClient.name) {
+                    document.getElementById('mostProfitableClient').textContent = data.mostProfitableClient.name;
+                } else {
+                    document.getElementById('mostProfitableClient').textContent = '-';
+                }
+
+                // Update TJM moyen from CRA data
+                document.getElementById('avgTjm').textContent = (data.avgTjm || 0) + '€';
+            }
+        } catch (error) {
+            console.error('Error fetching client stats:', error);
+            // Fallback to default values
+            document.getElementById('mostProfitableClient').textContent = '-';
+            document.getElementById('avgTjm').textContent = '0€';
+        }
+
+        document.getElementById('totalClients').textContent = totalClients;
+
+        // Count placed consultants
+        document.getElementById('placedConsultants').textContent =
+            clients.reduce((acc, c) => acc + (c.consultant_count || 0), 0);
+    }
+
+    // Display clients
+    function displayClients() {
+        const filteredClients = filterClientsData();
+
+        if (currentView === 'table') {
+            displayTableView(filteredClients);
+        } else {
+            displayCardView(filteredClients);
+        }
+    }
+
+    // Filter clients data
+    function filterClientsData() {
+        const searchElement = document.getElementById('searchClient');
+        const searchTerm = searchElement ? searchElement.value.toLowerCase() : '';
+        const statusElement = document.getElementById('filterStatus');
+        const statusFilter = statusElement ? statusElement.value : '';
+
+        return clients.filter(client => {
+            const matchSearch = !searchTerm ||
+                client.name?.toLowerCase().includes(searchTerm) ||
+                client.email?.toLowerCase().includes(searchTerm) ||
+                client.commercial_name?.toLowerCase().includes(searchTerm) ||
+                client.compta_email?.toLowerCase().includes(searchTerm);
+
+            const matchStatus = !statusFilter || client.status === statusFilter;
+
+            return matchSearch && matchStatus;
+        });
+    }
+
+    // Display table view
+    function displayTableView(filteredClients) {
+        const tbody = document.getElementById('clientsTableBody');
+
+        if (filteredClients.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" class="text-center text-muted">
+                        Aucun client trouvé
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        tbody.innerHTML = filteredClients.map(client => {
+            return `
+                <tr>
+                    <td>
+                        <div>
+                            <strong>${client.name || '-'}</strong>
+                            ${client.projet ? `<br><small class="text-muted">${client.projet}</small>` : ''}
+                        </div>
+                    </td>
+                    <td>
+                        ${client.commercial_name ? `
+                            <div>
+                                <small class="text-muted">${client.commercial_name}</small><br>
+                                ${client.commercial_email || '-'}
+                            </div>
+                        ` : '-'}
+                    </td>
+                    <td>
+                        ${client.compta_email ? `
+                            <div>
+                                ${client.compta_email}<br>
+                                <small class="text-muted">${client.compta_tel || '-'}</small>
+                            </div>
+                        ` : '-'}
+                    </td>
+                    <td>${client.tva || '-'}</td>
+                    <td>
+                        <span class="badge bg-primary">
+                            ${client.consultant_count || 0}
+                        </span>
+                    </td>
+                    <td>${client.default_tjm ? client.default_tjm + '€' : '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-glass btn-action" onclick="viewClient(${client.id})"
+                                data-bs-toggle="tooltip" title="Voir">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                        <button class="btn btn-sm btn-glass btn-action" onclick="editClient(${client.id})"
+                                data-bs-toggle="tooltip" title="Modifier">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-glass btn-action text-danger" onclick="deleteClient(${client.id})"
+                                data-bs-toggle="tooltip" title="Supprimer">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // Display card view
+    function displayCardView(filteredClients) {
+        const container = document.getElementById('cardView');
+
+        if (filteredClients.length === 0) {
+            container.innerHTML = `
+                <div class="col-12 text-center text-muted">
+                    <p>Aucun client trouvé</p>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = filteredClients.map(client => {
+            return `
+                <div class="col-md-6 col-lg-4">
+                    <div class="client-card">
+                        <div class="mb-3">
+                            <h5 class="mb-0" class="text-dark">${client.name}</h5>
+                        </div>
+
+                        ${client.projet ? `
+                            <div class="mb-2">
+                                <small class="text-muted">Projet:</small>
+                                <strong>${client.projet}</strong>
+                            </div>
+                        ` : ''}
+
+                        <div class="contact-info">
+                            <small>Commercial</small>
+                            <strong>${client.commercial_name || 'Non défini'}</strong>
+                            ${client.commercial_email ? `<small>${client.commercial_email}</small>` : ''}
+                        </div>
+
+                        <div class="contact-info">
+                            <small>Comptabilité</small>
+                            <strong>${client.compta_email || 'Non défini'}</strong>
+                            ${client.compta_tel ? `<small>${client.compta_tel}</small>` : ''}
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-3">
+                            <div>
+                                <small class="text-muted">TJM</small><br>
+                                <strong>${client.default_tjm ? client.default_tjm + '€' : '-'}</strong>
+                            </div>
+                            <div>
+                                <button class="btn btn-sm btn-glass btn-action" onclick="viewClient(${client.id})"
+                                        data-bs-toggle="tooltip" title="Voir">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                                <button class="btn btn-sm btn-glass btn-action" onclick="editClient(${client.id})"
+                                        data-bs-toggle="tooltip" title="Modifier">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn btn-sm btn-glass btn-action text-danger" onclick="deleteClient(${client.id})"
+                                        data-bs-toggle="tooltip" title="Supprimer">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Toggle view
+    function toggleView() {
+        currentView = currentView === 'table' ? 'card' : 'table';
+
+        const tableView = document.getElementById('tableView');
+        const cardView = document.getElementById('cardView');
+        const viewIcon = document.getElementById('viewIcon');
+
+        if (currentView === 'table') {
+            tableView.classList.remove('d-none');
+            cardView.classList.add('d-none');
+            viewIcon.className = 'bi bi-grid-3x3-gap';
+        } else {
+            tableView.classList.add('d-none');
+            cardView.classList.remove('d-none');
+            viewIcon.className = 'bi bi-list';
+        }
+
+        displayClients();
+    }
+
+    // Filter clients
+    function filterClients() {
+        displayClients();
+    }
+
+    // Reset client form
+    function resetClientForm() {
+        document.getElementById('clientForm').reset();
+        document.getElementById('clientId').value = '';
+        document.getElementById('modalTitle').textContent = 'Nouveau Client';
+        currentClientId = null;
+    }
+
+    // Edit client
+    function editClient(id) {
+        const client = clients.find(c => c.id === id);
+        if (!client) return;
+
+        currentClientId = id;
+        document.getElementById('modalTitle').textContent = 'Modifier Client';
+
+        // Fill form
+        document.getElementById('clientId').value = client.id;
+        document.getElementById('clientName').value = client.name || '';
+        document.getElementById('clientAddress').value = client.address || '';
+        document.getElementById('clientEmail').value = client.email || '';
+        document.getElementById('clientTva').value = client.tva || '';
+        document.getElementById('clientDevise').value = client.devise || 'EUR';
+        document.getElementById('commercialName').value = client.commercial_name || '';
+        document.getElementById('commercialEmail').value = client.commercial_email || '';
+        document.getElementById('commercialTel').value = client.commercial_tel || '';
+        document.getElementById('clientStatus').value = client.status || 'prospect';
+        document.getElementById('comptaEmail').value = client.compta_email || '';
+        document.getElementById('comptaTel').value = client.compta_tel || '';
+        document.getElementById('clientProjet').value = client.projet || '';
+        document.getElementById('referenceCommand').value = client.reference_command || '';
+        document.getElementById('defaultTjm').value = client.default_tjm || '';
+
+        // Show modal
+        const modal = new bootstrap.Modal(document.getElementById('clientModal'));
+        modal.show();
+    }
+
+    // View client details
+    async function viewClient(id) {
+        const client = clients.find(c => c.id === id);
+        if (!client) return;
+
+        currentClientId = id;
+        document.getElementById('viewClientName').textContent = client.name;
+
+        // Charger les consultants attachés à ce client
+        let consultantsHtml = '';
+        try {
+            const response = await fetch(window.AppConfig.apiUrl(`clients/consultants/${id}`));
+            const data = await response.json();
+
+            if (data.success && data.consultants && data.consultants.length > 0) {
+                consultantsHtml = `
+                    <div class="col-12">
+                        <h6 class="text-dark mb-3" class="text-dark">Consultants attachés</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Nom</th>
+                                        <th>Email</th>
+                                        <th>TJM</th>
+                                        <th>Projet</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${data.consultants.map(c => `
+                                        <tr>
+                                            <td>${c.nom || ''} ${c.prenom || ''}</td>
+                                            <td>${c.email || '-'}</td>
+                                            <td>${c.tjm ? c.tjm + '€' : '-'}</td>
+                                            <td>${c.projet || '-'}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            } else {
+                consultantsHtml = `
+                    <div class="col-12">
+                        <h6 class="text-dark mb-3" class="text-dark">Consultants attachés</h6>
+                        <p class="text-muted">Aucun consultant attaché à ce client</p>
+                    </div>
+                `;
+            }
+        } catch (error) {
+            console.error('Erreur lors du chargement des consultants:', error);
+        }
+
+        const content = `
+            <div class="row">
+                <div class="col-md-6">
+                    <h6 class="text-dark mb-3" class="text-dark">Informations générales</h6>
+                    <p><strong>Adresse:</strong><br>${client.address || '-'}</p>
+                    <p><strong>Email:</strong> ${client.email || '-'}</p>
+                    <p><strong>TVA:</strong> ${client.tva || '-'}</p>
+                    <p><strong>Devise:</strong> ${client.devise || 'EUR'}</p>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="text-dark mb-3" class="text-dark">Contact commercial</h6>
+                    <p><strong>Nom:</strong> ${client.commercial_name || '-'}</p>
+                    <p><strong>Email:</strong> ${client.commercial_email || '-'}</p>
+                    <p><strong>Téléphone:</strong> ${client.commercial_tel || '-'}</p>
+                </div>
+            </div>
+            <hr>
+            <div class="row">
+                <div class="col-md-6">
+                    <h6 class="text-dark mb-3" class="text-dark">Comptabilité</h6>
+                    <p><strong>Email:</strong> ${client.compta_email || '-'}</p>
+                    <p><strong>Téléphone:</strong> ${client.compta_tel || '-'}</p>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="text-dark mb-3" class="text-dark">Projets</h6>
+                    <p><strong>Projet:</strong> ${client.projet || '-'}</p>
+                    <p><strong>Référence:</strong> ${client.reference_command || '-'}</p>
+                    <p><strong>TJM par défaut:</strong> ${client.default_tjm ? client.default_tjm + '€' : '-'}</p>
+                </div>
+            </div>
+            <hr>
+            <div class="row">
+                ${consultantsHtml}
+            </div>
+        `;
+
+        document.getElementById('viewClientContent').innerHTML = content;
+
+        const modal = new bootstrap.Modal(document.getElementById('viewClientModal'));
+        modal.show();
+    }
+
+    // Edit from view modal
+    function editFromView() {
+        bootstrap.Modal.getInstance(document.getElementById('viewClientModal')).hide();
+        editClient(currentClientId);
+    }
+
+    // Save client
+    async function saveClient() {
+        const form = document.getElementById('clientForm');
+        const formData = new FormData(form);
+
+        const isEdit = currentClientId !== null;
+        const endpoint = isEdit
+            ? `/api/clients/update/${currentClientId}`
+            : '/api/clients/create';
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                showNotification('Client enregistré avec succès', 'success');
+                bootstrap.Modal.getInstance(document.getElementById('clientModal')).hide();
+                loadClients();
+            } else {
+                showNotification(data.error || 'Erreur lors de l\'enregistrement', 'error');
+            }
+        } catch (error) {
+            console.error('Error saving client:', error);
+            showNotification('Erreur de connexion', 'error');
+        }
+    }
+
+    // Delete client
+    async function deleteClient(id) {
+        const confirmed = await GlassNotification.showConfirm('Êtes-vous sûr de vouloir supprimer ce client ?', 'Supprimer', 'Annuler');
+        if (!confirmed) return;
+
+        try {
+            const response = await fetch(window.AppConfig.apiUrl(`clients/delete/${id}`), {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'}
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                showNotification('Client supprimé avec succès', 'success');
+                loadClients();
+            } else {
+                showNotification(data.error || 'Erreur lors de la suppression', 'error');
+            }
+        } catch (error) {
+            console.error('Error deleting client:', error);
+            showNotification('Erreur de connexion', 'error');
+        }
+    }
+
+    // Export clients
+    function exportClients() {
+        // Create CSV content
+        const headers = ['Nom', 'Email', 'TVA', 'Commercial', 'Comptabilité', 'Statut'];
+        const rows = clients.map(c => [
+            c.name,
+            c.email || '',
+            c.tva || '',
+            c.commercial_name || '',
+            c.compta_email || '',
+            c.status || 'prospect'
+        ]);
+
+        let csvContent = headers.join(',') + '\n';
+        rows.forEach(row => {
+            csvContent += row.map(cell => `"${cell}"`).join(',') + '\n';
+        });
+
+        // Download CSV
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `clients_${new Date().toISOString().split('T')[0]}.csv`;
+        link.click();
+    }
+
+    // Notification helper
+    function showNotification(message, type = 'info') {
+        const toastHtml = `
+            <div class="toast align-items-center text-dark bg-${type === 'error' ? 'danger' : type === 'success' ? 'success' : 'info'} border-0"
+                 role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="d-flex">
+                    <div class="toast-body">${message}</div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                </div>
+            </div>
+        `;
+
+        const container = document.querySelector('.toast-container') || (() => {
+            const div = document.createElement('div');
+            div.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+            document.body.appendChild(div);
+            return div;
+        })();
+
+        container.insertAdjacentHTML('beforeend', toastHtml);
+        const toast = container.lastElementChild;
+        const bsToast = new bootstrap.Toast(toast);
+        bsToast.show();
+
+        toast.addEventListener('hidden.bs.toast', () => toast.remove());
+    }
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        loadClients();
+    });
+</script>
+
+<?php
+require_once __DIR__ . '/../helpers.php';
+$content = ob_get_clean();
+include __DIR__ . '/template-glassmorphism.phtml';
+?>

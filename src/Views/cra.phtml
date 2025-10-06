@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion CRA - Helios ESN</title>
+    <link href="<?= asset_url('css/bootstrap.min.css') ?>" rel="stylesheet">
+    <link href="<?= asset_url('css/bootstrap-icons.min.css') ?>" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+
+        :root {
+            --primary: #0a2a5b;
+            --primary-dark: #061838;
+            --primary-light: #1e4c8b;
+            --accent: #00bfff;
+            --accent-alt: #0080ff;
+            --glass-bg: rgba(255, 255, 255, 0.95);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-primary: #2c3e50;
+            --text-secondary: #6c757d;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --info: #3b82f6;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(180deg,
+                #001f2b 0%,        /* cyan-900 */
+                #003047 38.2%,     /* cyan-800 - Nombre d'or */
+                #004566 61.8%,     /* cyan-700 - Nombre d'or */
+                rgba(0, 69, 102, 0.95) 100%
+            );
+            min-height: 100vh;
+            background-attachment: fixed;
+            position: relative;
+        }
+
+
+        /* Main Content */
+        .main-wrapper {
+            margin-left: 280px;
+            min-height: 100vh;
+            transition: margin-left 0.3s ease;
+        }
+
+
+        /* Increase opacity for all titles and headings */
+        h1, h2, h3, h4, h5, h6 {
+            color: rgba(255, 255, 255, 0.95) !important;
+        }
+
+        .text-muted {
+            color: rgba(255, 255, 255, 0.7) !important;
+        }
+
+        p, span, div, label, small {
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        /* Ensure all form controls have white text */
+        input, select, textarea {
+            color: white !important;
+        }
+
+        /* Table text */
+        table {
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .navbar-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .content-area {
+            padding: 2rem;
+        }
+
+        /* Glass Cards - Dashboard Design */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .glass-card:hover::before {
+            opacity: 1;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-8px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        /* KPI Cards - Dashboard Design */
+        .stat-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 0.875rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .stat-card:hover::before {
+            opacity: 1;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .stat-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            margin-bottom: 0.5rem;
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .stat-value {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1;
+            margin-bottom: 0.25rem;
+            letter-spacing: -0.02em;
+        }
+
+        .stat-label {
+            font-size: 0.625rem;
+            color: rgba(255, 255, 255, 0.6);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-trend {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.1rem 0.4rem;
+            border-radius: 100px;
+            font-size: 0.65rem;
+            font-weight: 600;
+            margin-top: 0.25rem;
+        }
+
+        .trend-up {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+        }
+
+        .trend-down {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--danger);
+        }
+
+        /* Consultant Cards - Dashboard Design */
+        .consultant-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 1.75rem;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .consultant-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .consultant-card:hover::before {
+            opacity: 1;
+        }
+
+        .consultant-card:hover {
+            transform: translateY(-8px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .consultant-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .consultant-name {
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: rgba(255, 255, 255, 0.95);
+            margin: 0;
+        }
+
+        .consultant-badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 100px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .consultant-badge.no-client {
+            background: linear-gradient(135deg, #868e96, #adb5bd);
+        }
+
+        .form-control-sm {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 0.5rem;
+            font-size: 0.875rem;
+            color: rgba(255, 255, 255, 0.95);
+        }
+
+        .form-control-sm:focus {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(0, 191, 255, 0.1);
+            outline: none;
+            color: white;
+        }
+
+        .form-control-sm option {
+            background: #1a1a2e;
+            color: white;
+        }
+
+
+        .btn-primary-custom {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border: none;
+            color: white;
+            padding: 0.5rem 1.5rem;
+            border-radius: 10px;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+
+        .btn-primary-custom:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+            color: white;
+        }
+
+        /* Page Header Glassmorphism */
+        .page-header-glassmorphism {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 1.75rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .page-header-glassmorphism::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #00bfff, #0080ff);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .page-header-glassmorphism:hover::before {
+            opacity: 1;
+        }
+
+        .page-header-glassmorphism:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Notification Button */
+        .notification-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            font-size: 1.2rem;
+        }
+
+        .notification-btn:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2);
+        }
+
+        .notification-btn i {
+            background: linear-gradient(135deg, #dc3545, #c82333);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .notification-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: linear-gradient(135deg, #dc3545, #c82333);
+            color: white;
+            font-size: 0.65rem;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 50%;
+            min-width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Animation */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Client Filter Buttons */
+        #clientFilterGroup button {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.9) !important;
+            transition: all 0.3s;
+        }
+
+        #clientFilterGroup button:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.3);
+            color: white !important;
+            transform: translateY(-2px);
+        }
+
+        #clientFilterGroup button.active {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border-color: transparent;
+            color: white !important;
+        }
+
+        #clientFilterGroup button .badge {
+            background: rgba(255, 255, 255, 0.2) !important;
+            color: white !important;
+        }
+
+        /* Custom styles for the month selector */
+        #periodSelector {
+            background: rgba(255, 255, 255, 0.08) !important;
+            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+            color: rgba(255, 255, 255, 0.9) !important;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 12px !important;
+            padding: 0.625rem 1rem !important;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #periodSelector:focus {
+            box-shadow: 0 0 20px rgba(0, 191, 255, 0.4);
+            border-color: rgba(0, 191, 255, 0.5) !important;
+            background: rgba(255, 255, 255, 0.12) !important;
+            outline: none;
+        }
+
+        #periodSelector:hover {
+            background: rgba(255, 255, 255, 0.1) !important;
+            border-color: rgba(255, 255, 255, 0.3) !important;
+        }
+
+        /* Style for date input calendar icon */
+        #periodSelector::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            opacity: 0.7;
+            cursor: pointer;
+        }
+
+        #periodSelector::-webkit-calendar-picker-indicator:hover {
+            opacity: 0.9;
+        }
+
+    </style>
+</head>
+<body>
+    <?php
+    // Déterminer le rôle de l'utilisateur
+    $isAdmin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ||
+               (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'admin');
+    $currentMonth = date('Y-m');
+    $currentUser = $_SESSION['user_id'] ?? 1;
+    ?>
+
+    <?php include __DIR__ . '/components/sidebar.phtml'; ?>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+        <!-- Content Area -->
+        <div class="content-area">
+            <!-- Page Header Glassmorphism -->
+            <div class="page-header-glassmorphism mb-4" style="animation: fadeInUp 0.6s ease-out;">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h2 class="mb-0" style="color: rgba(255, 255, 255, 0.95); font-weight: 700;">
+                            <?= $isAdmin ? 'Gestion des CRA' : 'Mon CRA' ?>
+                        </h2>
+                        <p class="mb-0 mt-1" style="color: rgba(255, 255, 255, 0.7);">
+                            <?= $isAdmin ? 'Gérez les comptes rendus d\'activité et générez les factures' : 'Saisissez vos jours travaillés' ?>
+                        </p>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <button class="notification-btn" id="notificationButton" onclick="toggleNotifications()">
+                            <i class="bi bi-bell"></i>
+                            <span class="notification-badge" id="notificationCount" style="display: none;">0</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <?php if ($isAdmin): ?>
+            <!-- Admin View -->
+            <!-- Action Buttons -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <input type="month" id="periodSelector" value="<?= $currentMonth ?>"
+                           class="form-control" style="display: inline-block; width: auto; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border-radius: 12px; padding: 0.625rem 1rem;">
+                </div>
+                <div>
+                    <button class="btn btn-primary-custom me-2" onclick="openDaysModal()">
+                        <i class="bi bi-calendar-plus"></i> Assigner jours
+                    </button>
+                    <button class="btn btn-light me-2" id="generateAllBtn" onclick="openBulkInvoiceModal()" disabled>
+                        <i class="bi bi-file-earmark-pdf"></i> Générer factures
+                    </button>
+                    <a href="<?= $BASE_URL ?>/company-settings" class="btn btn-outline-light" style="background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2);"
+                       title="Modifier RIB, logo et informations société">
+                        <i class="bi bi-gear"></i> Paramètres
+                    </a>
+                </div>
+            </div>
+
+            <!-- Modal pour assigner les jours -->
+            <div class="modal fade" id="daysModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.1);">
+                        <div class="modal-header border-0">
+                            <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                                <i class="bi bi-calendar-week" style="color: #00bfff;"></i> Assigner les jours travaillés
+                            </h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Période sélectionnée</label>
+                                <p style="color: rgba(255, 255, 255, 0.6);" id="selectedPeriodLabel">-</p>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label" style="color: rgba(255, 255, 255, 0.7);">Nombre de jours à assigner</label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="daysInput" min="0" max="31" step="0.5" value="18" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);">
+                                    <button class="btn" style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9);" type="button" onclick="setMaxWorkingDays()">
+                                        <i class="bi bi-calendar-check"></i> Max jours ouvrés
+                                    </button>
+                                </div>
+                                <small style="color: rgba(255, 255, 255, 0.5);">
+                                    <i class="bi bi-info-circle"></i>
+                                    <span id="workingDaysInfo">-</span> jours ouvrés dans le mois
+                                </small>
+                            </div>
+
+                            <div class="alert alert-info d-flex align-items-center" role="alert">
+                                <i class="bi bi-info-circle-fill me-2"></i>
+                                <div>
+                                    Cette action assignera le même nombre de jours à <strong>tous les consultants en mission</strong>.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer border-0">
+                            <button type="button" class="btn" style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9);" data-bs-dismiss="modal">Annuler</button>
+                            <button type="button" class="btn" style="background: linear-gradient(90deg, #00bfff, #0080ff); border: none; color: white;" onclick="assignDaysToAll()">
+                                <i class="bi bi-check-circle"></i> Assigner à tous
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPIs Row 1 -->
+            <div class="row g-4 mb-4">
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
+                            <i class="bi bi-currency-euro text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-ca">
+                            <div style="font-size: 1.5rem; font-weight: 700;">€0</div>
+                            <div style="font-size: 1rem; font-weight: 500; color: #6c757d;">CHF 0</div>
+                        </div>
+                        <div class="stat-label">CA Potentiel</div>
+                        <span class="stat-trend trend-up">
+                            <i class="bi bi-arrow-up-short"></i>
+                            +12.5%
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #10b981, #047857);">
+                            <i class="bi bi-graph-up-arrow text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-marge">€0</div>
+                        <div class="stat-label">Marge Nette</div>
+                        <span class="stat-trend trend-up">
+                            <i class="bi bi-arrow-up-short"></i>
+                            CA - Coûts totaux
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
+                            <i class="bi bi-calculator text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-charges">€0</div>
+                        <div class="stat-label">Charges Totales</div>
+                        <span class="stat-trend trend-up">
+                            <i class="bi bi-info-circle"></i>
+                            AVS/LPP + FR
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
+                            <i class="bi bi-people-fill text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-consultants">0</div>
+                        <div class="stat-label">Consultants Actifs</div>
+                        <span class="stat-trend trend-up">
+                            <i class="bi bi-arrow-up-short"></i>
+                            En mission
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPIs Row 2 - Masses Salariales -->
+            <div class="row g-4 mb-4">
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
+                            <i class="bi bi-briefcase-fill text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-masse-mission">€0</div>
+                        <div class="stat-label">Masse Sal. Mission</div>
+                        <span class="stat-trend trend-up">
+                            <i class="bi bi-person-check"></i>
+                            Consultants actifs
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #f77062, #fe5196);">
+                            <i class="bi bi-person-workspace text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-masse-staff">€0</div>
+                        <div class="stat-label">Masse Sal. Staff</div>
+                        <span class="stat-trend">
+                            <i class="bi bi-building"></i>
+                            Personnel interne
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #ffd93d, #ff6b6b);">
+                            <i class="bi bi-clock-history text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-masse-bench">€0</div>
+                        <div class="stat-label">Masse Sal. Bench</div>
+                        <span class="stat-trend trend-down">
+                            <i class="bi bi-exclamation-triangle"></i>
+                            Intercontrats
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-lg-6">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #a8e6cf, #dcedc1);">
+                            <i class="bi bi-calendar-week text-white"></i>
+                        </div>
+                        <div class="stat-value" id="kpi-days">0</div>
+                        <div class="stat-label">Jours Moyens</div>
+                        <span class="stat-trend">
+                            <i class="bi bi-calendar3"></i>
+                            Par consultant
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Consultants List -->
+            <div class="glass-card">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h5 class="mb-0" style="color: rgba(255, 255, 255, 0.95);">Liste des Consultants</h5>
+
+                    <!-- Filter Section -->
+                    <div class="d-flex gap-2 align-items-center">
+                        <!-- Client Filter Pills -->
+                        <div class="btn-group" role="group" id="clientFilterGroup">
+                            <button type="button" class="btn btn-sm active" onclick="filterByClient('all')">
+                                <i class="bi bi-grid-3x3-gap"></i> Tous
+                                <span class="badge ms-1" id="count-all">0</span>
+                            </button>
+                        </div>
+
+                        <!-- Search Input -->
+                        <div class="position-relative">
+                            <input type="text" class="form-control form-control-sm" id="searchConsultant"
+                                   placeholder="Rechercher..."
+                                   style="padding-left: 2rem; width: 200px;">
+                            <i class="bi bi-search position-absolute"
+                               style="left: 0.5rem; top: 50%; transform: translateY(-50%); font-size: 0.875rem;"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row" id="consultants-list">
+                    <div class="text-center p-5">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Chargement...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <?php else: ?>
+            <!-- Employee View -->
+            <div class="glass-card">
+                <h5 class="mb-4">Saisie des jours travaillés</h5>
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <input type="month" id="employeePeriod" value="<?= $currentMonth ?>"
+                               class="form-control">
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <button class="btn btn-light me-2" onclick="fillWorkingDays()">
+                            <i class="bi bi-calendar-fill"></i> Remplir jours ouvrés
+                        </button>
+                        <button class="btn btn-primary-custom" onclick="saveCRA()">
+                            <i class="bi bi-check-circle"></i> Enregistrer
+                        </button>
+                    </div>
+                </div>
+
+                <div id="calendar-view">
+                    <!-- Calendar will be generated here -->
+                </div>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="<?= asset_url('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+    <script>
+        const isAdmin = <?= json_encode($isAdmin) ?>;
+        const currentUserId = <?= $currentUser ?>;
+        let currentPeriod = '<?= $currentMonth ?>';
+        let consultants = [];
+        let clientsList = [];
+        let currentFilter = 'all';
+        let searchTerm = '';
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            if (isAdmin) {
+                loadConsultants();
+                document.getElementById('periodSelector').addEventListener('change', function() {
+                    currentPeriod = this.value;
+                    loadConsultants();
+                });
+
+                // Ajouter l'événement de recherche
+                document.getElementById('searchConsultant').addEventListener('input', function() {
+                    searchTerm = this.value;
+                    displayConsultants();
+                });
+            } else {
+                loadEmployeeCRA();
+                document.getElementById('employeePeriod').addEventListener('change', function() {
+                    currentPeriod = this.value;
+                    loadEmployeeCRA();
+                });
+            }
+        });
+
+        // Load consultants
+        async function loadConsultants() {
+            try {
+                // Charger d'abord les clients s'ils ne sont pas déjà chargés
+                if (clientsList.length === 0) {
+                    await loadClientsList();
+                }
+
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/getConsultants', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `period=${currentPeriod}`
+                });
+
+                const data = await response.json();
+                console.log('Données consultants reçues:', data); // Debug
+
+                if (data.success) {
+                    consultants = data.consultants || [];
+                    console.log('Nombre de consultants:', consultants.length); // Debug
+                    console.log('Nombre de clients:', clientsList.length); // Debug
+
+                    displayConsultants();
+                    updateKPIs();
+                    updateGenerateAllButton();
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        // Load clients list
+        async function loadClientsList() {
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list', {
+                    credentials: 'include'
+                });
+                const data = await response.json();
+                if (data.success) {
+                    clientsList = data.clients || [];
+                    console.log('Clients chargés:', clientsList);
+                }
+            } catch (error) {
+                console.error('Erreur chargement clients:', error);
+            }
+        }
+
+        // Display consultants
+        function displayConsultants() {
+            const container = document.getElementById('consultants-list');
+
+            // Créer les boutons de filtre par client
+            createClientFilters();
+
+            // Filtrer les consultants
+            let filteredConsultants = consultants;
+
+            // Appliquer le filtre par client
+            if (currentFilter !== 'all') {
+                filteredConsultants = filteredConsultants.filter(c => c.client_id == currentFilter);
+            }
+
+            // Appliquer la recherche
+            if (searchTerm) {
+                filteredConsultants = filteredConsultants.filter(c => {
+                    const fullName = `${c.first_name} ${c.last_name}`.toLowerCase();
+                    return fullName.includes(searchTerm.toLowerCase());
+                });
+            }
+
+            if (!filteredConsultants.length) {
+                container.innerHTML = `
+                    <div class="col-12 text-center p-5">
+                        <i class="bi bi-search text-muted" style="font-size: 3rem;"></i>
+                        <p class="mt-3 text-muted">Aucun consultant trouvé ${currentFilter !== 'all' ? 'pour ce client' : ''}</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = filteredConsultants.map(c => {
+                const chargesInfo = c.country === 'FR' ?
+                    `<span class="badge bg-info ms-2" title="Charges françaises: 42%">FR</span>` :
+                    `<span class="badge bg-primary ms-2" title="AVS: ${c.avs_rate}% / LPP: ${c.lpp_rate}%">CH</span>`;
+
+                const contractBadge = c.contractType === 'Freelance' ?
+                    `<span class="badge bg-success ms-2" title="Freelance - Pas de charges, markup uniquement">Freelance</span>` :
+                    `<span class="badge bg-secondary ms-2" title="Contrat à durée indéterminée">CDI</span>`;
+
+                return `
+                <div class="col-lg-6 col-xl-4 mb-4">
+                    <div class="consultant-card">
+                        <div class="consultant-header">
+                            <h6 class="consultant-name">${c.first_name} ${c.last_name} ${contractBadge} ${c.contractType !== 'Freelance' ? chargesInfo : ''}</h6>
+                            <span class="consultant-badge ${c.client_id ? '' : 'no-client'}">
+                                ${c.client_name || 'Non assigné'}
+                            </span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small text-muted">Client</label>
+                            <select class="form-select form-control-sm" onchange="updateClient(${c.id}, this.value)">
+                                <option value="0">-- Sélectionner --</option>
+                                ${clientsList.map(client => `
+                                    <option value="${client.id}" ${parseInt(c.client_id) === parseInt(client.id) ? 'selected' : ''}>
+                                        ${client.name}
+                                    </option>
+                                `).join('')}
+                            </select>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <label class="form-label small text-muted">TJM</label>
+                                <input type="number" class="form-control form-control-sm"
+                                       value="${c.tjm || 0}"
+                                       oninput="updateTJMLocal(${c.id}, this.value)"
+                                       onchange="updateTJM(${c.id}, this.value)">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small text-muted">Jours</label>
+                                <input type="number" class="form-control form-control-sm"
+                                       value="${c.total_days || 0}"
+                                       step="0.5" min="0"
+                                       oninput="updateDaysLocal(${c.id}, this.value)"
+                                       onchange="updateDays(${c.id}, this.value)">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small text-muted">Retenue</label>
+                                <input type="number" class="form-control form-control-sm"
+                                       value="${c.retenue || 0}"
+                                       oninput="updateRetenueLocal(${c.id}, this.value)"
+                                       onchange="updateRetenue(${c.id}, this.value)">
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between p-3" style="background: rgba(0,0,0,0.03); border-radius: 12px;">
+                            <div>
+                                <small class="text-muted d-block">CA Brut</small>
+                                <strong>€${((c.tjm || 0) * (c.total_days || 0)).toLocaleString('fr-FR')}</strong>
+                            </div>
+                            <div>
+                                <small class="text-muted d-block">${c.charges_type || 'Charges'}</small>
+                                ${c.contractType === 'Freelance' ?
+                                    `<strong class="text-success">Markup</strong>` :
+                                    `<strong class="text-danger">€${Math.round(c.charges || 0).toLocaleString('fr-FR')}</strong>`
+                                }
+                            </div>
+                        </div>
+
+                        ${c.client_id && c.total_days > 0 ? `
+                            <button class="btn btn-primary-custom btn-sm w-100 mt-3" onclick="prepareInvoice(${c.id})">
+                                <i class="bi bi-file-earmark-pdf"></i> Générer facture
+                            </button>
+                            ${c.hasInvoices ? `
+                                <button class="btn btn-sm w-100 mt-2" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); transition: all 0.3s;" onclick="viewInvoices(${c.id})" onmouseover="this.style.background='rgba(255, 255, 255, 0.12)'; this.style.transform='translateY(-2px)';" onmouseout="this.style.background='rgba(255, 255, 255, 0.08)'; this.style.transform='translateY(0)';">
+                                    <i class="bi bi-folder-open"></i> Voir factures ${c.invoiceCount > 0 ? `(${c.invoiceCount})` : ''}
+                                </button>
+                            ` : ''}
+                        ` : ''}
+                    </div>
+                </div>
+            `}).join('');
+        }
+
+        // Update KPIs
+        async function updateKPIs() {
+            const totalCA = consultants.reduce((sum, c) => sum + (c.tjm || 0) * (c.total_days || 0), 0);
+            // Exclure les freelances du calcul des charges car ils n'ont pas de charges
+            const totalChargesConsultants = consultants
+                .filter(c => c.contractType !== 'Freelance')
+                .reduce((sum, c) => sum + (c.charges || 0), 0);
+            const avgDays = consultants.length ?
+                consultants.reduce((sum, c) => sum + (c.total_days || 0), 0) / consultants.length : 0;
+
+            // Charger les masses salariales et coûts totaux
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/getMassesSalariales', {
+                    credentials: 'include'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    const masses = data.data;
+
+                    // Calculer la marge nette : CA - (tous les salaires + toutes les charges)
+                    const coutTotal = masses.cout_total || 0;
+                    const margeNette = totalCA - coutTotal;
+
+                    // Afficher les KPIs principaux
+                    // Taux de conversion EUR vers CHF (approximatif)
+                    const eurToChf = 0.97;
+                    const totalCACHF = totalCA * eurToChf;
+                    document.getElementById('kpi-ca').innerHTML = `
+                        <div style="font-size: 1.5rem; font-weight: 700;">€${totalCA.toLocaleString('fr-FR')}</div>
+                        <div style="font-size: 1rem; font-weight: 500; color: #6c757d;">CHF ${totalCACHF.toLocaleString('fr-FR')}</div>
+                    `;
+                    document.getElementById('kpi-marge').textContent = `€${Math.round(margeNette).toLocaleString('fr-FR')}`;
+                    document.getElementById('kpi-charges').textContent = `€${Math.round(masses.charges_totales || 0).toLocaleString('fr-FR')}`;
+                    document.getElementById('kpi-consultants').textContent = consultants.length;
+                    document.getElementById('kpi-days').textContent = avgDays.toFixed(1);
+
+                    // Afficher les masses salariales
+                    document.getElementById('kpi-masse-mission').textContent =
+                        `€${Math.round(masses.masse_mission || 0).toLocaleString('fr-FR')}`;
+                    document.getElementById('kpi-masse-staff').textContent =
+                        `€${Math.round(masses.masse_staff || 0).toLocaleString('fr-FR')}`;
+                    document.getElementById('kpi-masse-bench').textContent =
+                        `€${Math.round(masses.masse_bench || 0).toLocaleString('fr-FR')}`;
+                }
+            } catch (error) {
+                console.error('Erreur chargement masses salariales:', error);
+                // Affichage par défaut si erreur
+                const eurToChf = 0.97;
+                const totalCACHF = totalCA * eurToChf;
+                document.getElementById('kpi-ca').innerHTML = `
+                    <div style="font-size: 1.5rem; font-weight: 700;">€${totalCA.toLocaleString('fr-FR')}</div>
+                    <div style="font-size: 1rem; font-weight: 500; color: #6c757d;">CHF ${totalCACHF.toLocaleString('fr-FR')}</div>
+                `;
+                document.getElementById('kpi-charges').textContent = `€${Math.round(totalChargesConsultants).toLocaleString('fr-FR')}`;
+                document.getElementById('kpi-consultants').textContent = consultants.length;
+                document.getElementById('kpi-days').textContent = avgDays.toFixed(1);
+            }
+        }
+
+        // Update functions
+        async function updateClient(consultantId, value) {
+            await updateConsultantField(consultantId, 'client_id', value);
+        }
+
+        async function updateTJM(consultantId, value) {
+            // Mettre à jour localement pour un retour immédiat
+            const consultant = consultants.find(c => c.id == consultantId);
+            if (consultant) {
+                consultant.tjm = parseFloat(value) || 0;
+                updateKPIsInstantly(); // Mise à jour immédiate des KPIs
+            }
+            await updateConsultantField(consultantId, 'tjm', value);
+        }
+
+        async function updateDays(consultantId, value) {
+            // Mettre à jour localement pour un retour immédiat
+            const consultant = consultants.find(c => c.id == consultantId);
+            if (consultant) {
+                consultant.total_days = parseFloat(value) || 0;
+                updateKPIsInstantly(); // Mise à jour immédiate des KPIs
+            }
+            await updateConsultantField(consultantId, 'days', value);
+        }
+
+        async function updateRetenue(consultantId, value) {
+            // Mettre à jour localement pour un retour immédiat
+            const consultant = consultants.find(c => c.id == consultantId);
+            if (consultant) {
+                consultant.retenue = parseFloat(value) || 0;
+                updateKPIsInstantly(); // Mise à jour immédiate des KPIs
+            }
+            await updateConsultantField(consultantId, 'retenue', value);
+        }
+
+        async function updateConsultantField(consultantId, field, value) {
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/updateConsultantField', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `consultantId=${consultantId}&field=${field}&value=${value}&period=${currentPeriod}`
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    // Recharger les données du serveur après un court délai
+                    setTimeout(async () => {
+                        await loadConsultants();
+                    }, 100);
+                } else {
+                    console.error('Erreur mise à jour:', data.error);
+                    await loadConsultants();
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                await loadConsultants();
+            }
+        }
+
+        // Mise à jour instantanée des KPIs (sans recharger depuis le serveur)
+        function updateKPIsInstantly() {
+            // CA = (TJM * Jours) - Retenue pour chaque consultant
+            const totalCA = consultants.reduce((sum, c) => {
+                const caAvantRetenue = (c.tjm || 0) * (c.total_days || 0);
+                const retenue = c.retenue || 0;
+                return sum + (caAvantRetenue - retenue);
+            }, 0);
+
+            const avgDays = consultants.length ?
+                consultants.reduce((sum, c) => sum + (c.total_days || 0), 0) / consultants.length : 0;
+
+            // Mise à jour immédiate du CA et des jours moyens
+            const eurToChf = 0.97;
+            const totalCACHF = totalCA * eurToChf;
+            document.getElementById('kpi-ca').innerHTML = `
+                <div style="font-size: 1.5rem; font-weight: 700;">€${totalCA.toLocaleString('fr-FR')}</div>
+                <div style="font-size: 1rem; font-weight: 500; color: #6c757d;">CHF ${totalCACHF.toLocaleString('fr-FR')}</div>
+            `;
+            document.getElementById('kpi-days').textContent = avgDays.toFixed(1);
+
+            // Pour la marge nette et les charges, on rappelle updateKPIs qui fera l'appel API
+            updateKPIs();
+        }
+
+        // Fonctions de mise à jour locale en temps réel (pendant la saisie)
+        function updateTJMLocal(consultantId, value) {
+            const consultant = consultants.find(c => c.id == consultantId);
+            if (consultant) {
+                consultant.tjm = parseFloat(value) || 0;
+                updateKPIsLocally();
+            }
+        }
+
+        function updateDaysLocal(consultantId, value) {
+            const consultant = consultants.find(c => c.id == consultantId);
+            if (consultant) {
+                consultant.total_days = parseFloat(value) || 0;
+                updateKPIsLocally();
+            }
+        }
+
+        function updateRetenueLocal(consultantId, value) {
+            const consultant = consultants.find(c => c.id == consultantId);
+            if (consultant) {
+                consultant.retenue = parseFloat(value) || 0;
+                updateKPIsLocally();
+            }
+        }
+
+        // Mise à jour locale des KPIs sans appel API (pour la réactivité)
+        function updateKPIsLocally() {
+            // CA = (TJM * Jours) - Retenue pour chaque consultant
+            const totalCA = consultants.reduce((sum, c) => {
+                const caAvantRetenue = (c.tjm || 0) * (c.total_days || 0);
+                const retenue = c.retenue || 0;
+                return sum + (caAvantRetenue - retenue);
+            }, 0);
+
+            const avgDays = consultants.length ?
+                consultants.reduce((sum, c) => sum + (c.total_days || 0), 0) / consultants.length : 0;
+
+            // Mise à jour immédiate du CA et des jours moyens
+            const eurToChf = 0.97;
+            const totalCACHF = totalCA * eurToChf;
+            document.getElementById('kpi-ca').innerHTML = `
+                <div style="font-size: 1.5rem; font-weight: 700;">€${totalCA.toLocaleString('fr-FR')}</div>
+                <div style="font-size: 1rem; font-weight: 500; color: #6c757d;">CHF ${totalCACHF.toLocaleString('fr-FR')}</div>
+            `;
+            document.getElementById('kpi-days').textContent = avgDays.toFixed(1);
+            document.getElementById('kpi-consultants').textContent = consultants.length;
+
+            // Calculer une estimation locale des charges (approximation)
+            const totalChargesEstimation = consultants.reduce((sum, c) => {
+                const salaire = c.salary || 4500;
+                let charges = 0;
+                if (c.country === 'FR') {
+                    charges = salaire * 0.42;
+                } else {
+                    charges = salaire * ((c.avs_rate || 5.30) + (c.lpp_rate || 7.80)) / 100;
+                }
+                return sum + charges;
+            }, 0);
+
+            document.getElementById('kpi-charges').textContent = `€${Math.round(totalChargesEstimation).toLocaleString('fr-FR')}`;
+        }
+
+        // Ouvrir la modal pour assigner les jours
+        function openDaysModal() {
+            const modal = new bootstrap.Modal(document.getElementById('daysModal'));
+
+            // Mettre à jour les informations de la modal
+            const [year, month] = currentPeriod.split('-');
+            const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                              'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+            document.getElementById('selectedPeriodLabel').textContent = `${monthNames[parseInt(month) - 1]} ${year}`;
+
+            // Calculer les jours ouvrés du mois
+            const workingDays = calculateWorkingDays(currentPeriod);
+            document.getElementById('workingDaysInfo').textContent = workingDays;
+
+            modal.show();
+        }
+
+        // Calculer le nombre de jours ouvrés dans le mois
+        function calculateWorkingDays(period) {
+            const [year, month] = period.split('-');
+            const daysInMonth = new Date(year, month, 0).getDate();
+            let workingDays = 0;
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const date = new Date(year, month - 1, day);
+                const dayOfWeek = date.getDay();
+                if (dayOfWeek !== 0 && dayOfWeek !== 6) { // Pas samedi ni dimanche
+                    workingDays++;
+                }
+            }
+
+            return workingDays;
+        }
+
+        // Définir le maximum de jours ouvrés
+        function setMaxWorkingDays() {
+            const maxDays = calculateWorkingDays(currentPeriod);
+            document.getElementById('daysInput').value = maxDays;
+        }
+
+        // Assigner les jours à tous les consultants
+        async function assignDaysToAll() {
+            const days = document.getElementById('daysInput').value;
+
+            if (!days || days < 0 || days > 31) {
+                GlassNotification.showAlert('Veuillez entrer un nombre de jours valide (entre 0 et 31)');
+                return;
+            }
+
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/assignDefaultDays', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `period=${currentPeriod}&days=${days}`
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Fermer la modal
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('daysModal'));
+                    modal.hide();
+
+                    // Recharger les consultants
+                    await loadConsultants();
+
+                    // Message de succès (optionnel)
+                    console.log(`${days} jours assignés avec succès à tous les consultants`);
+                } else {
+                    GlassNotification.showAlert('Erreur lors de l\'assignation des jours');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                GlassNotification.showAlert('Erreur lors de l\'assignation des jours');
+            }
+        }
+
+        // Fonction pour préparer la facture
+        async function prepareInvoice(consultantId) {
+            const consultant = consultants.find(c => c.id === consultantId);
+            if (!consultant) return;
+
+            try {
+                // Récupérer les données du consultant et client
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/getInvoiceData', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `consultantId=${consultantId}&period=${currentPeriod}`,
+                    credentials: 'include'
+                });
+                const data = await response.json();
+
+                if (!data.success) {
+                    console.error('Erreur getInvoiceData:', data);
+                    GlassNotification.showAlert('Erreur lors du chargement des données: ' + (data.error || 'Erreur inconnue'));
+                    return;
+                }
+
+                showInvoiceModal(consultantId, consultant, data.data);
+            } catch (error) {
+                console.error('Erreur:', error);
+                GlassNotification.showAlert('Erreur lors de la préparation de la facture');
+            }
+        }
+
+        // Afficher la modal de confirmation avec champs éditables
+        function showInvoiceModal(consultantId, consultant, invoiceData) {
+            // Créer l'overlay modal avec le style moderne
+            const modalOverlay = document.createElement('div');
+            modalOverlay.className = 'position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center';
+            modalOverlay.style.background = 'rgba(0, 0, 0, 0.8)';
+            modalOverlay.style.backdropFilter = 'blur(10px)';
+            modalOverlay.style.zIndex = '9999';
+
+            // Utiliser les données du backend prioritairement, sinon celles du frontend
+            const tjm = invoiceData.tjm || consultant.tjm || 0;
+            const totalDays = invoiceData.total_days || consultant.total_days || 0;
+            const retenue = invoiceData.retenue || consultant.retenue || 0;
+            const projet = invoiceData.projet || consultant.projet || '';
+            const totalHT = tjm * totalDays - retenue;
+
+            // Vérifier s'il existe des factures précédentes
+            checkExistingInvoices(consultantId, currentPeriod).then(existingInvoices => {
+                const hasExisting = existingInvoices && existingInvoices.length > 0;
+
+                modalOverlay.innerHTML = `
+                    <div class="modal-dialog modal-xl" style="max-width: 95%; max-height: 90vh; margin: 2rem auto; animation: fadeInScale 0.3s ease;">
+                        <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border-radius: 24px; box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); display: flex; flex-direction: column; max-height: 90vh;">
+                            <div class="modal-header border-0 pb-2" style="background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); padding: 1rem 1.5rem; flex-shrink: 0;">
+                                <h5 class="modal-title text-white fw-bold d-flex align-items-center">
+                                    <i class="bi bi-file-earmark-pdf fs-4 me-2" style="color: #00bfff;"></i>
+                                    Préparer la facture
+                                    ${hasExisting ? `<span class="badge rounded-pill ms-2" style="background: rgba(255, 193, 7, 0.2); border: 1px solid #ffc107; color: #ffc107; font-size: 0.75rem;">${existingInvoices.length} version(s)</span>` : ''}
+                                </h5>
+                                <button type="button" class="btn-close btn-close-white" onclick="this.closest('.position-fixed').remove()"></button>
+                            </div>
+                            ${hasExisting ? `
+                                <div class="alert mx-3 mt-2 mb-0" style="background: rgba(255, 193, 7, 0.1); border: 1px solid rgba(255, 193, 7, 0.3); color: white; padding: 0.75rem; flex-shrink: 0;">
+                                    <i class="bi bi-info-circle me-2"></i>Des versions existent déjà (max 5)
+                                    <div class="mt-1 small" style="max-height: 60px; overflow-y: auto;">
+                                        ${existingInvoices.map((inv, i) => `
+                                            <a href="${inv.url}" target="_blank" class="text-warning text-decoration-none d-inline-block me-2">
+                                                <i class="bi bi-file-pdf"></i> V${i + 1}
+                                            </a>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                            <div class="modal-body p-3" style="overflow-y: auto; overflow-x: hidden; flex: 1 1 auto;">
+                                <div class="row g-3">
+                                    <!-- Colonne 1: Info Client -->
+                                    <div class="col-lg-4 col-md-6 col-12">
+                                        <div class="p-3 rounded-3 h-100" style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(5px);">
+                                            <h6 class="text-white mb-3 d-flex align-items-center">
+                                                <i class="bi bi-building me-2" style="color: #00bfff;"></i>
+                                                Client
+                                            </h6>
+                                            <div class="mb-3">
+                                                <label class="form-label text-white-50 small mb-1">Nom du client</label>
+                                                <input type="text" id="modal-client-name" class="form-control form-control-sm"
+                                                       style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                       value="${invoiceData.client_name || ''}">
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label text-white-50 small mb-1">Adresse</label>
+                                                <textarea id="modal-client-address" class="form-control form-control-sm" rows="2"
+                                                          style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);">${invoiceData.client_address || ''}</textarea>
+                                            </div>
+                                            <div class="mb-0">
+                                                <label class="form-label text-white-50 small mb-1">TVA</label>
+                                                <input type="text" id="modal-client-tva" class="form-control form-control-sm"
+                                                       style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                       value="${invoiceData.client_tva || ''}">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Colonne 2: Détails Facture -->
+                                    <div class="col-lg-4 col-md-6 col-12">
+                                        <div class="p-3 rounded-3 h-100" style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(5px);">
+                                            <h6 class="text-white mb-3 d-flex align-items-center">
+                                                <i class="bi bi-receipt me-2" style="color: #0080ff;"></i>
+                                                Détails
+                                            </h6>
+                                            <div class="mb-3">
+                                                <label class="form-label text-white-50 small mb-1">N° Facture</label>
+                                                <input type="text" id="modal-invoice-number" class="form-control form-control-sm"
+                                                       style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.15); color: rgba(255, 255, 255, 0.7);"
+                                                       value="${invoiceData.invoice_number || generateInvoiceNumber(consultantId)}" readonly>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label text-white-50 small mb-1">Bon de commande</label>
+                                                <input type="text" id="modal-purchase-order" class="form-control form-control-sm"
+                                                       style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                       value="${consultant.consultant_reference || ''}">
+                                            </div>
+                                            <div class="mb-0">
+                                                <label class="form-label text-white-50 small mb-1">Projet</label>
+                                                <input type="text" id="modal-projet" class="form-control form-control-sm"
+                                                       style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                       value="${projet}">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Colonne 3: Calculs -->
+                                    <div class="col-lg-4 col-md-12 col-12">
+                                        <div class="p-3 rounded-3 h-100" style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(5px);">
+                                            <h6 class="text-white mb-3 d-flex align-items-center">
+                                                <i class="bi bi-calculator me-2" style="color: #10b981;"></i>
+                                                Calcul
+                                            </h6>
+                                            <div class="row g-2 mb-3">
+                                                <div class="col-4">
+                                                    <label class="form-label text-white-50 small mb-1">TJM (€)</label>
+                                                    <input type="number" id="modal-tjm" class="form-control form-control-sm"
+                                                           style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                           value="${tjm}" onchange="updateModalTotal()">
+                                                </div>
+                                                <div class="col-4">
+                                                    <label class="form-label text-white-50 small mb-1">Jours</label>
+                                                    <input type="number" id="modal-days" class="form-control form-control-sm"
+                                                           style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                           value="${totalDays}" step="0.5" onchange="updateModalTotal()">
+                                                </div>
+                                                <div class="col-4">
+                                                    <label class="form-label text-white-50 small mb-1">Retenue</label>
+                                                    <input type="number" id="modal-retenue" class="form-control form-control-sm"
+                                                           style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.95);"
+                                                           value="${retenue}" onchange="updateModalTotal()">
+                                                </div>
+                                            </div>
+                                            <div class="p-3 rounded-3 text-center" style="background: linear-gradient(135deg, #10b981, #3b82f6); box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);">
+                                                <div class="text-white-50 small text-uppercase mb-1">Total HT</div>
+                                                <div class="text-white fw-bold fs-3" id="modal-total-ht">€${totalHT.toLocaleString('fr-FR')}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer border-0" style="background: rgba(255, 255, 255, 0.05); padding: 1rem 1.5rem; gap: 0.5rem; flex-shrink: 0;">
+                                <button type="button" class="btn px-4"
+                                        style="background: rgba(255, 255, 255, 0.2); color: white; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px;"
+                                        onclick="this.closest('.position-fixed').remove()">
+                                    <i class="bi bi-x-circle me-2"></i>Annuler
+                                </button>
+                                <button type="button" class="btn px-4"
+                                        style="background: linear-gradient(135deg, #00bfff, #0080ff); color: white; border: none; border-radius: 10px; box-shadow: 0 4px 12px rgba(0, 191, 255, 0.4);"
+                                        onclick="generateInvoice(${consultantId})">
+                                    <i class="bi bi-download me-2"></i>Générer PDF
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+            // Ajouter l'animation CSS si elle n'existe pas
+            if (!document.querySelector('#modalAnimations')) {
+                const style = document.createElement('style');
+                style.id = 'modalAnimations';
+                style.innerHTML = `
+                    @keyframes fadeInScale {
+                        from {
+                            opacity: 0;
+                            transform: scale(0.9);
+                        }
+                        to {
+                            opacity: 1;
+                            transform: scale(1);
+                        }
+                    }
+                `;
+                document.head.appendChild(style);
+            }
+
+            document.body.appendChild(modalOverlay);
+            });
+        }
+
+        // Vérifier les factures existantes
+        async function checkExistingInvoices(consultantId, period) {
+            try {
+                const response = await fetch(window.AppConfig.apiUrl(`cra/listInvoices?consultantId=${consultantId}&period=${period}`), {
+                    credentials: 'include'
+                });
+                const data = await response.json();
+                return data.success ? data.invoices : [];
+            } catch (error) {
+                console.error('Erreur lors de la vérification des factures:', error);
+                return [];
+            }
+        }
+
+        // Mettre à jour le total dans la modal
+        function updateModalTotal() {
+            const tjm = parseFloat(document.getElementById('modal-tjm').value) || 0;
+            const days = parseFloat(document.getElementById('modal-days').value) || 0;
+            const retenue = parseFloat(document.getElementById('modal-retenue').value) || 0;
+            const total = (tjm * days) - retenue;
+            document.getElementById('modal-total-ht').textContent = `€${total.toLocaleString('fr-FR')}`;
+        }
+
+        // Générer un numéro de facture
+        function generateInvoiceNumber(consultantId) {
+            const date = new Date();
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            return `F-${year}-${month}-${String(consultantId).padStart(4, '0')}`;
+        }
+
+        // Générer la facture
+        async function generateInvoice(consultantId) {
+            const modal = document.querySelector('.modal');
+
+            const invoiceData = {
+                clientName: document.getElementById('modal-client-name').value,
+                clientAddress: document.getElementById('modal-client-address').value,
+                clientTva: document.getElementById('modal-client-tva').value,
+                invoiceNumber: document.getElementById('modal-invoice-number').value,
+                purchaseOrder: document.getElementById('modal-purchase-order').value,
+                projet: document.getElementById('modal-projet').value,
+                tjm: document.getElementById('modal-tjm').value,
+                days: document.getElementById('modal-days').value,
+                retenue: document.getElementById('modal-retenue').value
+            };
+
+            // Créer un formulaire pour soumettre les données
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = window.AppConfig.apiUrl('cra/generateInvoice');
+            form.target = '_blank';
+
+            // Ajouter les données
+            form.innerHTML = `
+                <input type="hidden" name="consultantId" value="${consultantId}">
+                <input type="hidden" name="period" value="${currentPeriod}">
+                <input type="hidden" name="invoiceData" value='${JSON.stringify(invoiceData)}'>
+            `;
+
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+
+            // Fermer la modal
+            const modalOverlay = document.querySelector('.position-fixed[style*="z-index: 1050"]');
+            if (modalOverlay) {
+                modalOverlay.remove();
+            }
+
+            // Afficher une notification de succès
+            if (window.GlassNotification) {
+                GlassNotification.showAlert('Facture générée avec succès', 'success');
+            }
+
+            // Rafraîchir la page après un court délai
+            setTimeout(() => {
+                window.location.reload();
+            }, 1500);
+        }
+
+        // Variables pour la modal de génération en masse
+        let selectedConsultants = [];
+        let bulkInvoiceStep = 1;
+
+        function openBulkInvoiceModal() {
+            // Filtrer les consultants ayant des jours travaillés et un client
+            const eligibleConsultants = consultants.filter(c => c.client_id && c.total_days > 0);
+
+            if (eligibleConsultants.length === 0) {
+                GlassNotification.showAlert('Aucun consultant éligible pour la facturation');
+                return;
+            }
+
+            selectedConsultants = eligibleConsultants.map(c => c.id);
+            bulkInvoiceStep = 1;
+            showBulkInvoiceModal(eligibleConsultants);
+        }
+
+        function showBulkInvoiceModal(eligibleConsultants) {
+            const modal = document.createElement('div');
+            modal.className = 'modal fade';
+            modal.innerHTML = `
+                <div class="modal-dialog modal-xl">
+                    <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.1);">
+                        <div class="modal-header border-0">
+                            <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                                <i class="bi bi-file-earmark-pdf-fill"></i>
+                                ${bulkInvoiceStep === 1 ? 'Sélection des factures à générer' : 'Options de téléchargement'}
+                            </h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body" style="background: rgba(255, 255, 255, 0.05); max-height: 70vh; overflow-y: auto; color: rgba(255, 255, 255, 0.9);">
+                            ${bulkInvoiceStep === 1 ? `
+                                <!-- Étape 1: Sélection -->
+                                <div class="mb-3">
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" id="selectAllConsultants" checked>
+                                        <label class="form-check-label fw-bold" for="selectAllConsultants">
+                                            Tout sélectionner / Désélectionner
+                                        </label>
+                                    </div>
+                                    <div class="row g-3">
+                                        ${eligibleConsultants.map(c => `
+                                            <div class="col-md-6">
+                                                <div class="card ${selectedConsultants.includes(c.id) ? 'border-primary' : ''}" id="consultant-card-${c.id}" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2);">
+                                                    <div class="card-body" style="color: rgba(255, 255, 255, 0.9);">
+                                                        <div class="form-check">
+                                                            <input class="form-check-input consultant-checkbox"
+                                                                   type="checkbox"
+                                                                   value="${c.id}"
+                                                                   id="check-${c.id}"
+                                                                   ${selectedConsultants.includes(c.id) ? 'checked' : ''}>
+                                                            <label class="form-check-label w-100" for="check-${c.id}">
+                                                                <div class="d-flex justify-content-between align-items-center">
+                                                                    <div>
+                                                                        <strong>${c.first_name} ${c.last_name}</strong>
+                                                                        <br>
+                                                                        <small class="text-muted">${c.client_name || 'Client non défini'}</small>
+                                                                    </div>
+                                                                    <div class="text-end">
+                                                                        <div class="badge bg-primary">TJM: €${c.tjm || 0}</div>
+                                                                        <br>
+                                                                        <div class="badge bg-success mt-1">${c.total_days || 0} jours</div>
+                                                                        <br>
+                                                                        <small class="text-muted">CA: €${((c.tjm || 0) * (c.total_days || 0)).toLocaleString('fr-FR')}</small>
+                                                                    </div>
+                                                                </div>
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                                <div class="alert alert-info mt-3">
+                                    <i class="bi bi-info-circle"></i>
+                                    <span id="selection-count">${selectedConsultants.length}</span> consultant(s) sélectionné(s)
+                                </div>
+                            ` : `
+                                <!-- Étape 2: Options de téléchargement -->
+                                <div class="text-center py-4">
+                                    <h5 class="mb-4">Choisissez le format de téléchargement</h5>
+                                    <div class="row g-4 justify-content-center">
+                                        <div class="col-md-5">
+                                            <div class="card h-100 shadow-sm" style="cursor: pointer; transition: all 0.3s;"
+                                                 onmouseover="this.style.transform='scale(1.05)'"
+                                                 onmouseout="this.style.transform='scale(1)'">
+                                                <div class="card-body text-center py-5" onclick="generateBulkInvoices('zip')">
+                                                    <i class="bi bi-file-earmark-zip" style="font-size: 4rem; color: #667eea;"></i>
+                                                    <h5 class="mt-3">Archive ZIP</h5>
+                                                    <p class="text-muted">Télécharger toutes les factures dans une archive compressée</p>
+                                                    <button class="btn btn-primary">
+                                                        <i class="bi bi-download"></i> Générer ZIP
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-5">
+                                            <div class="card h-100 shadow-sm" style="cursor: pointer; transition: all 0.3s;"
+                                                 onmouseover="this.style.transform='scale(1.05)'"
+                                                 onmouseout="this.style.transform='scale(1)'">
+                                                <div class="card-body text-center py-5" onclick="generateBulkInvoices('individual')">
+                                                    <i class="bi bi-files" style="font-size: 4rem; color: #764ba2;"></i>
+                                                    <h5 class="mt-3">Fichiers séparés</h5>
+                                                    <p class="text-muted">Télécharger chaque facture individuellement</p>
+                                                    <button class="btn btn-secondary">
+                                                        <i class="bi bi-folder2-open"></i> Télécharger séparément
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="mt-4">
+                                        <p class="text-muted">
+                                            <i class="bi bi-info-circle"></i>
+                                            ${selectedConsultants.length} facture(s) seront générée(s)
+                                        </p>
+                                    </div>
+                                </div>
+                            `}
+                        </div>
+                        <div class="modal-footer border-0" style="background: rgba(255, 255, 255, 0.05);">
+                            ${bulkInvoiceStep === 1 ? `
+                                <button type="button" class="btn" style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9);" data-bs-dismiss="modal">
+                                    <i class="bi bi-x-circle"></i> Annuler
+                                </button>
+                                <button type="button" class="btn" style="background: linear-gradient(90deg, #00bfff, #0080ff); border: none; color: white;" onclick="goToStep2()"
+                                        ${selectedConsultants.length === 0 ? 'disabled' : ''}>
+                                    Suivant <i class="bi bi-arrow-right"></i>
+                                </button>
+                            ` : `
+                                <button type="button" class="btn" style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9);" onclick="goToStep1()">
+                                    <i class="bi bi-arrow-left"></i> Retour
+                                </button>
+                                <button type="button" class="btn" style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.9);" data-bs-dismiss="modal">
+                                    <i class="bi bi-x-circle"></i> Fermer
+                                </button>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.body.appendChild(modal);
+            const bsModal = new bootstrap.Modal(modal);
+            bsModal.show();
+
+            // Event listeners pour l'étape 1
+            if (bulkInvoiceStep === 1) {
+                // Checkbox tout sélectionner
+                const selectAllCheckbox = modal.querySelector('#selectAllConsultants');
+                if (selectAllCheckbox) {
+                    selectAllCheckbox.addEventListener('change', function() {
+                        const checkboxes = modal.querySelectorAll('.consultant-checkbox');
+                        checkboxes.forEach(cb => {
+                            cb.checked = this.checked;
+                            updateConsultantCard(cb);
+                        });
+                        updateSelectedConsultants();
+                    });
+                }
+
+                // Checkboxes individuelles
+                modal.querySelectorAll('.consultant-checkbox').forEach(cb => {
+                    cb.addEventListener('change', function() {
+                        updateConsultantCard(this);
+                        updateSelectedConsultants();
+                    });
+                });
+            }
+
+            modal.addEventListener('hidden.bs.modal', () => {
+                document.body.removeChild(modal);
+            });
+
+            // Stocker la modal pour pouvoir la fermer plus tard
+            window.currentBulkModal = modal;
+            window.currentBulkModalInstance = bsModal;
+        }
+
+        function updateConsultantCard(checkbox) {
+            const card = checkbox.closest('.card');
+            if (checkbox.checked) {
+                card.classList.add('border-primary');
+            } else {
+                card.classList.remove('border-primary');
+            }
+        }
+
+        function updateSelectedConsultants() {
+            const modal = window.currentBulkModal;
+            const checkboxes = modal.querySelectorAll('.consultant-checkbox:checked');
+            selectedConsultants = Array.from(checkboxes).map(cb => parseInt(cb.value));
+
+            const countElement = modal.querySelector('#selection-count');
+            if (countElement) {
+                countElement.textContent = selectedConsultants.length;
+            }
+
+            const nextButton = modal.querySelector('button[onclick="goToStep2()"]');
+            if (nextButton) {
+                nextButton.disabled = selectedConsultants.length === 0;
+            }
+        }
+
+        function goToStep2() {
+            if (selectedConsultants.length === 0) {
+                GlassNotification.showAlert('Veuillez sélectionner au moins un consultant');
+                return;
+            }
+            bulkInvoiceStep = 2;
+            const eligibleConsultants = consultants.filter(c => selectedConsultants.includes(c.id));
+            window.currentBulkModalInstance.hide();
+            showBulkInvoiceModal(eligibleConsultants);
+        }
+
+        function goToStep1() {
+            bulkInvoiceStep = 1;
+            const eligibleConsultants = consultants.filter(c => c.client_id && c.total_days > 0);
+            window.currentBulkModalInstance.hide();
+            showBulkInvoiceModal(eligibleConsultants);
+        }
+
+        async function generateBulkInvoices(format) {
+            if (selectedConsultants.length === 0) {
+                GlassNotification.showAlert('Aucun consultant sélectionné');
+                return;
+            }
+
+            if (format === 'zip') {
+                // Générer un ZIP
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '/api/cra/generateBulkInvoicesZip';
+                form.target = '_blank';
+
+                const periodInput = document.createElement('input');
+                periodInput.type = 'hidden';
+                periodInput.name = 'period';
+                periodInput.value = currentPeriod;
+                form.appendChild(periodInput);
+
+                const consultantsInput = document.createElement('input');
+                consultantsInput.type = 'hidden';
+                consultantsInput.name = 'consultantIds';
+                consultantsInput.value = JSON.stringify(selectedConsultants);
+                form.appendChild(consultantsInput);
+
+                document.body.appendChild(form);
+                form.submit();
+                document.body.removeChild(form);
+
+                // Fermer la modal après un délai
+                setTimeout(() => {
+                    if (window.currentBulkModalInstance) {
+                        window.currentBulkModalInstance.hide();
+                    }
+                }, 1000);
+
+            } else if (format === 'individual') {
+                // Télécharger individuellement
+                for (const consultantId of selectedConsultants) {
+                    const consultant = consultants.find(c => c.id === consultantId);
+                    if (consultant) {
+                        // Ouvrir chaque facture dans un nouvel onglet avec un petit délai
+                        setTimeout(() => {
+                            window.open(window.AppConfig.apiUrl(`cra/generateInvoice?consultantId=${consultantId}&period=${currentPeriod}`), '_blank');
+                        }, selectedConsultants.indexOf(consultantId) * 500);
+                    }
+                }
+
+                // Fermer la modal après le début des téléchargements
+                setTimeout(() => {
+                    if (window.currentBulkModalInstance) {
+                        window.currentBulkModalInstance.hide();
+                    }
+                }, 2000);
+            }
+        }
+
+        // Variable pour stocker la modal actuelle
+        let currentInvoiceModal = null;
+
+        // Fonction pour supprimer une facture
+        async function deleteInvoice(consultantId, filename, period) {
+            // Utiliser le système de confirmation glassmorphism ou confirm standard
+            let confirmed = false;
+            if (window.GlassNotification && window.GlassNotification.showConfirm) {
+                confirmed = await GlassNotification.showConfirm(
+                    `Êtes-vous sûr de vouloir supprimer la facture ${filename} ?`,
+                    'Supprimer',
+                    'Annuler'
+                );
+            } else {
+                confirmed = confirm(`Êtes-vous sûr de vouloir supprimer la facture ${filename} ?`);
+            }
+
+            if (!confirmed) {
+                return;
+            }
+
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/deleteInvoice', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `consultantId=${consultantId}&filename=${filename}&period=${period}`,
+                    credentials: 'include'
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    // Vérifier s'il reste des factures
+                    const checkResponse = await fetch(window.AppConfig.apiUrl(`cra/listInvoices?consultantId=${consultantId}&period=${period}`));
+                    const checkData = await checkResponse.json();
+
+                    // Fermer la modal existante
+                    if (currentInvoiceModal) {
+                        const bsModal = bootstrap.Modal.getInstance(currentInvoiceModal);
+                        if (bsModal) {
+                            bsModal.hide();
+                        }
+                        currentInvoiceModal.remove();
+                        currentInvoiceModal = null;
+                    }
+
+                    // Si il reste des factures, recharger la modal, sinon juste fermer
+                    if (checkData.success && checkData.invoices && checkData.invoices.length > 0) {
+                        setTimeout(() => {
+                            viewInvoices(consultantId);
+                        }, 300);
+                    } else {
+                        if (window.GlassNotification && window.GlassNotification.showSuccess) {
+                            GlassNotification.showSuccess('Facture supprimée avec succès');
+                        }
+                    }
+                } else {
+                    if (window.GlassNotification && window.GlassNotification.showAlert) {
+                        GlassNotification.showAlert('Erreur lors de la suppression : ' + (result.error || 'Erreur inconnue'));
+                    } else {
+                        alert('Erreur lors de la suppression : ' + (result.error || 'Erreur inconnue'));
+                    }
+                }
+            } catch (error) {
+                console.error('Erreur lors de la suppression:', error);
+                if (window.GlassNotification && window.GlassNotification.showAlert) {
+                    GlassNotification.showAlert('Erreur lors de la suppression de la facture');
+                } else {
+                    alert('Erreur lors de la suppression de la facture');
+                }
+            }
+        }
+
+        // Fonction pour voir les factures existantes
+        async function viewInvoices(consultantId) {
+            const consultant = consultants.find(c => c.id === consultantId);
+            if (!consultant) return;
+
+            // Fermer la modal existante si elle existe
+            if (currentInvoiceModal) {
+                const existingModal = bootstrap.Modal.getInstance(currentInvoiceModal);
+                if (existingModal) {
+                    existingModal.hide();
+                }
+                currentInvoiceModal.remove();
+                currentInvoiceModal = null;
+            }
+
+            try {
+                const response = await fetch(window.AppConfig.apiUrl(`cra/listInvoices?consultantId=${consultantId}&period=${currentPeriod}`));
+                const data = await response.json();
+
+                if (data.success && data.invoices && data.invoices.length > 0) {
+                    // Créer une modal pour afficher les factures
+                    const modal = document.createElement('div');
+                    currentInvoiceModal = modal; // Stocker la référence de la modal actuelle
+                    modal.className = 'modal fade';
+                    modal.innerHTML = `
+                        <div class="modal-dialog modal-lg">
+                            <div class="modal-content" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px); border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.1);">
+                                <div class="modal-header border-0">
+                                    <h5 class="modal-title" style="color: rgba(255, 255, 255, 0.95);">
+                                        <i class="bi bi-folder-open"></i> Factures de ${consultant.first_name} ${consultant.last_name}
+                                    </h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body" style="background: rgba(255, 255, 255, 0.05); border-radius: 0 0 20px 20px; color: rgba(255, 255, 255, 0.9);">
+                                    <div class="list-group" id="invoice-list-${consultantId}">
+                                        ${data.invoices.map((invoice, index) => `
+                                            <div class="list-group-item" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9);">
+                                                <div class="d-flex w-100 justify-content-between align-items-start">
+                                                    <a href="${invoice.url}" target="_blank" class="text-decoration-none flex-grow-1" style="color: rgba(255, 255, 255, 0.9);">
+                                                        <h6 class="mb-1" style="color: rgba(255, 255, 255, 0.95);">
+                                                            <i class="bi bi-file-pdf" style="color: #ff4444;"></i> ${invoice.filename}
+                                                        </h6>
+                                                        <small style="color: rgba(255, 255, 255, 0.6);">Créée le ${new Date(invoice.date).toLocaleString('fr-FR')}</small>
+                                                    </a>
+                                                    <div class="d-flex align-items-center">
+                                                        <small class="me-2">Version ${data.invoices.length - index}</small>
+                                                        <button class="btn btn-sm" style="background: rgba(255, 67, 54, 0.2); border: 1px solid rgba(255, 67, 54, 0.5); color: #ff4444;"
+                                                                onclick="deleteInvoice(${consultantId}, '${invoice.filename}', '${currentPeriod}')"
+                                                                title="Supprimer cette facture">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                    document.body.appendChild(modal);
+                    const bsModal = new bootstrap.Modal(modal);
+                    bsModal.show();
+
+                    modal.addEventListener('hidden.bs.modal', () => {
+                        if (modal.parentNode) {
+                            document.body.removeChild(modal);
+                        }
+                        if (currentInvoiceModal === modal) {
+                            currentInvoiceModal = null;
+                        }
+                    });
+                } else {
+                    GlassNotification.showAlert('Aucune facture trouvée pour ce consultant sur cette période');
+                }
+            } catch (error) {
+                console.error('Erreur lors de la récupération des factures:', error);
+                GlassNotification.showAlert('Erreur lors de la récupération des factures');
+            }
+        }
+
+        // Créer les boutons de filtre par client
+        function createClientFilters() {
+            const filterGroup = document.getElementById('clientFilterGroup');
+
+            // Compter les consultants par client
+            const clientCounts = {};
+            let totalCount = consultants.length;
+
+            consultants.forEach(c => {
+                const clientId = c.client_id || 0;
+                clientCounts[clientId] = (clientCounts[clientId] || 0) + 1;
+            });
+
+            // Mettre à jour le compteur total
+            document.getElementById('count-all').textContent = totalCount;
+
+            // Créer les boutons pour chaque client
+            const existingButtons = filterGroup.querySelectorAll('button:not(:first-child)');
+            existingButtons.forEach(btn => btn.remove());
+
+            // Ajouter un bouton pour chaque client avec des consultants
+            clientsList.forEach(client => {
+                if (clientCounts[client.id]) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `btn btn-sm ${currentFilter == client.id ? 'active' : ''}`;
+                    btn.onclick = () => filterByClient(client.id);
+                    btn.innerHTML = `
+                        <i class="bi bi-building"></i> ${client.name}
+                        <span class="badge ms-1">${clientCounts[client.id]}</span>
+                    `;
+                    filterGroup.appendChild(btn);
+                }
+            });
+
+            // Ajouter un bouton pour les consultants sans client
+            if (clientCounts[0]) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `btn btn-sm ${currentFilter == 0 ? 'active' : ''}`;
+                btn.onclick = () => filterByClient(0);
+                btn.innerHTML = `
+                    <i class="bi bi-person-x"></i> Sans client
+                    <span class="badge ms-1">${clientCounts[0]}</span>
+                `;
+                filterGroup.appendChild(btn);
+            }
+        }
+
+        // Fonction pour mettre à jour l'état du bouton de génération en masse
+        function updateGenerateAllButton() {
+            const btn = document.getElementById('generateAllBtn');
+            if (!btn) return;
+
+            // Vérifier s'il y a au moins un consultant avec des jours et un client
+            const hasEligibleConsultants = consultants.some(c => c.client_id && c.total_days > 0);
+
+            if (hasEligibleConsultants) {
+                btn.disabled = false;
+                btn.classList.remove('btn-light');
+                btn.classList.add('btn-primary');
+            } else {
+                btn.disabled = true;
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-light');
+            }
+        }
+
+        // Filtrer par client
+        function filterByClient(clientId) {
+            currentFilter = clientId;
+
+            // Mettre à jour les boutons actifs
+            const buttons = document.querySelectorAll('#clientFilterGroup button');
+            buttons.forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            if (clientId === 'all') {
+                buttons[0].classList.add('active');
+            } else {
+                buttons.forEach(btn => {
+                    if (btn.onclick && btn.onclick.toString().includes(clientId)) {
+                        btn.classList.add('active');
+                    }
+                });
+            }
+
+            // Réafficher les consultants avec le filtre
+            displayConsultants();
+        }
+
+        // Employee functions
+        let craData = {};
+
+        async function loadEmployeeCRA() {
+            try {
+                const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/getMyCRAs', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: `period=${currentPeriod}`
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    craData = {};
+                    (data.cras || []).forEach(cra => {
+                        craData[cra.date] = cra;
+                    });
+                    renderCalendar();
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        function renderCalendar() {
+            // Simple calendar implementation
+            const container = document.getElementById('calendar-view');
+            const [year, month] = currentPeriod.split('-');
+            const daysInMonth = new Date(year, month, 0).getDate();
+
+            let html = '<div class="row g-2">';
+            for (let day = 1; day <= daysInMonth; day++) {
+                const date = `${currentPeriod}-${String(day).padStart(2, '0')}`;
+                const cra = craData[date];
+                const dayOfWeek = new Date(year, month - 1, day).getDay();
+                const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+                let bgClass = isWeekend ? 'bg-light' : '';
+                if (cra && cra.type == 1) bgClass = 'bg-success text-white';
+
+                html += `
+                    <div class="col-auto">
+                        <div class="p-2 border rounded ${bgClass}"
+                             style="cursor: pointer; min-width: 40px; text-align: center;"
+                             onclick="toggleDay('${date}')">
+                            ${day}
+                        </div>
+                    </div>`;
+            }
+            html += '</div>';
+
+            container.innerHTML = html;
+        }
+
+        function toggleDay(date) {
+            if (!craData[date]) {
+                craData[date] = {date, type: 1};
+            } else {
+                delete craData[date];
+            }
+            renderCalendar();
+        }
+
+        function fillWorkingDays() {
+            const [year, month] = currentPeriod.split('-');
+            const daysInMonth = new Date(year, month, 0).getDate();
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const date = `${currentPeriod}-${String(day).padStart(2, '0')}`;
+                const dayOfWeek = new Date(year, month - 1, day).getDay();
+
+                if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+                    if (!craData[date]) {
+                        craData[date] = {date, type: 1};
+                    }
+                }
+            }
+            renderCalendar();
+        }
+
+        async function saveCRA() {
+            try {
+                for (const [date, cra] of Object.entries(craData)) {
+                    await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/cra/saveCra', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                        body: `date=${date}&type=${cra.type}&period=${currentPeriod}`
+                    });
+                }
+                GlassNotification.showAlert('CRA enregistré avec succès');
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+    </script>
+<script src="<?php echo asset_url('js/app-config.js'); ?>"></script>
+</body>
+</html>
