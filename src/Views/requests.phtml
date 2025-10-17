@@ -988,13 +988,21 @@ body {
 </style>
 
 <script>
-    // Polling HTTP pour les mises à jour (remplace WebSocket)
+    // Polling HTTP pour les mises à jour (remplace WebSocket) - OPTIMISÉ
     let pollingInterval = null;
     let lastUpdateCheck = Date.now();
 
     function initRequestPolling() {
+        // Ne pas démarrer le polling si la page est cachée
+        if (document.hidden) return;
+
         // Vérifier les mises à jour toutes les 15 secondes
-        pollingInterval = setInterval(checkRequestUpdates, 15000);
+        pollingInterval = setInterval(() => {
+            // Ne poll que si la page est visible
+            if (!document.hidden) {
+                checkRequestUpdates();
+            }
+        }, 15000);
         console.log('Polling des demandes activé (intervalle: 15s)');
     }
 
@@ -1013,6 +1021,18 @@ body {
             // Silencieux
         }
     }
+
+    // Pause/Resume polling selon visibilité de la page (OPTIMISATION PERFORMANCE)
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+            console.log('Polling mis en pause (page cachée)');
+        } else if (!document.hidden && !pollingInterval) {
+            initRequestPolling();
+            console.log('Polling repris (page visible)');
+        }
+    });
 
     // Load requests data
     let allRequests = <?php
@@ -1214,7 +1234,9 @@ require_once __DIR__ . '/../helpers.php'; echo json_encode($requestsData); ?>;
         document.getElementById('calendarMonth').textContent = `${monthNames[month]} ${year}`;
 
         const grid = document.getElementById('calendarGrid');
-        grid.innerHTML = '';
+
+        // OPTIMISATION: Utiliser documentFragment pour réduire les reflows
+        const fragment = document.createDocumentFragment();
 
         // Day headers
         const dayHeaders = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -1222,7 +1244,7 @@ require_once __DIR__ . '/../helpers.php'; echo json_encode($requestsData); ?>;
             const dayEl = document.createElement('div');
             dayEl.className = 'calendar-day header';
             dayEl.textContent = day;
-            grid.appendChild(dayEl);
+            fragment.appendChild(dayEl);
         });
 
         // Empty cells for days before month starts
@@ -1230,7 +1252,7 @@ require_once __DIR__ . '/../helpers.php'; echo json_encode($requestsData); ?>;
         for (let i = 0; i < startDay; i++) {
             const emptyEl = document.createElement('div');
             emptyEl.className = 'calendar-day';
-            grid.appendChild(emptyEl);
+            fragment.appendChild(emptyEl);
         }
 
         // Days of the month
@@ -1254,8 +1276,12 @@ require_once __DIR__ . '/../helpers.php'; echo json_encode($requestsData); ?>;
                 dayEl.classList.add('has-event');
             }
 
-            grid.appendChild(dayEl);
+            fragment.appendChild(dayEl);
         }
+
+        // OPTIMISATION: Un seul DOM update au lieu de plusieurs
+        grid.innerHTML = '';
+        grid.appendChild(fragment);
     }
 
     function previousMonth() {

@@ -143,6 +143,7 @@ function createDocumentsModal() {
     modal.className = 'modal fade';
     modal.id = 'userDocumentsModal';
     modal.setAttribute('tabindex', '-1');
+    modal.setAttribute('data-bs-backdrop', 'true');
     modal.innerHTML = `
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
@@ -225,9 +226,11 @@ function createDocumentsModal() {
 // Mettre à jour le contenu du modal documents
 function updateDocumentsModal(user, docs) {
     const modalTitle = document.querySelector('#userDocumentsModal .modal-title');
+    const firstName = user.first_name || user.firstname || '';
+    const lastName = user.last_name || user.lastname || '';
     modalTitle.innerHTML = `
         <i class="bi bi-folder-fill me-2"></i>
-        Documents - ${user.first_name} ${user.last_name}
+        Documents - ${firstName} ${lastName}
     `;
 
     // Documents légaux
@@ -387,10 +390,12 @@ function updateCounts() {
     document.getElementById('countAll').textContent = uniqueUsers.size;
 
     // Staff (incluant Anis)
-    const staffCount = allUsers.filter(u =>
-        u.role === 'admin' || u.role === 'staff' || u.role === 'accountant' ||
-        (u.first_name === 'Anis' && u.last_name === 'BELKASSEM')
-    ).length;
+    const staffCount = allUsers.filter(u => {
+        const firstName = u.first_name || u.firstname || '';
+        const lastName = u.last_name || u.lastname || '';
+        return u.role === 'admin' || u.role === 'staff' || u.role === 'accountant' ||
+            (firstName === 'Anis' && lastName === 'BELKASSEM');
+    }).length;
     document.getElementById('countStaff').textContent = staffCount;
 
     // CDI

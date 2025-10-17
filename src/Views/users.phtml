@@ -1,4 +1,4 @@
-<?php
+  <?php 
 // Détection de l'environnement pour les chemins
 $isProduction = strpos($_SERVER['HTTP_HOST'] ?? '', 'fly-it.tech') !== false;
 $BASE_URL = $isProduction ? '/internal/tools/helios' : '';
@@ -30,6 +30,50 @@ ob_start();
 ?>
 
 <style>
+/* ========== VERSION 2.0 - COLONNES FIXES ========== */
+/* ========== STYLES MODAL ET BACKDROP ========== */
+/* SOLUTION RADICALE: Supprimer complètement le backdrop Bootstrap */
+.modal-backdrop {
+    display: none !important; /* On supprime le backdrop Bootstrap */
+}
+
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1050 !important;
+    width: 100%;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background-color: rgba(0, 0, 0, 0.5) !important; /* Effet sombre directement sur le modal */
+}
+
+.modal.show {
+    display: block !important;
+}
+
+.modal-dialog {
+    position: relative;
+    width: auto;
+    margin: 1.75rem auto;
+    max-width: 1140px;
+    z-index: 1060 !important;
+}
+
+.modal-content {
+    position: relative;
+    z-index: 1070 !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 10px 50px rgba(0, 0, 0, 0.5) !important;
+}
+
+body.modal-open {
+    overflow: hidden;
+}
+/* ========== FIN STYLES MODAL ET BACKDROP ========== */
+
 /* Override pour assurer le même background que dashboard */
 body {
     background: linear-gradient(180deg,
@@ -121,6 +165,23 @@ body {
     letter-spacing: 0.05em;
 }
 
+/* KPI Cards clickables et actives */
+.kpi-clickable {
+    cursor: pointer;
+    user-select: none;
+}
+
+.kpi-filter-active {
+    background: rgba(0, 191, 255, 0.15) !important;
+    border: 2px solid rgba(0, 191, 255, 0.5) !important;
+    transform: scale(1.05);
+    box-shadow: 0 15px 35px rgba(0, 191, 255, 0.3) !important;
+}
+
+.kpi-filter-active::before {
+    opacity: 1 !important;
+}
+
 /* Override metric-card-glass to use KPI style */
 .metric-card-glass {
     background: rgba(255, 255, 255, 0.08);
@@ -210,25 +271,31 @@ body {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
+/* Optimisation de la largeur des colonnes du tableau */
+/* Les largeurs sont gérées par <colgroup> dans le HTML et users-table-alignment.css */
+
 /* Sortable headers styling */
 .glass-card .table thead th.sortable {
     transition: all 0.3s ease;
     user-select: none;
     position: relative;
-    padding-right: 25px;
+    /* RETIRÉ: padding-right: 25px; - causait le décalage thead/tbody */
 }
 
 .glass-card .table thead th.sortable:hover {
     background: rgba(255, 255, 255, 0.08) !important;
     color: rgba(255, 255, 255, 0.9) !important;
+    cursor: pointer;
 }
 
 .glass-card .table thead th.sortable .sort-indicator {
     position: absolute;
-    right: 8px;
+    right: 4px;
     top: 50%;
     transform: translateY(-50%);
     transition: all 0.3s ease;
+    pointer-events: none;
+    font-size: 0.7rem;
 }
 
 .glass-card .table thead th.sortable.asc .sort-indicator i {
@@ -438,26 +505,25 @@ select option:hover {
     background: rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 0.5rem 0.75rem;
-    border-radius: 8px;
+    border: none !important; /* RETIRÉ le border pour éviter le décalage */
+    padding: 0.75rem 0.5rem !important; /* Même padding que les cellules normales */
+    border-radius: 6px;
     color: rgba(255, 255, 255, 0.9) !important;
     cursor: pointer;
     transition: all 0.3s ease;
     position: relative;
+    box-sizing: border-box !important;
 }
 
 .editable:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 .editable:focus {
     outline: none;
-    background: rgba(255, 255, 255, 0.15);
-    border-color: #00bfff;
-    box-shadow: 0 0 0 3px rgba(0, 191, 255, 0.2);
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 0 0 2px rgba(0, 191, 255, 0.4);
     color: rgba(255, 255, 255, 1) !important;
 }
 
@@ -473,6 +539,8 @@ select option:hover {
     color: rgba(255, 255, 255, 0.4);
     opacity: 0;
     transition: opacity 0.3s ease;
+    pointer-events: none; /* N'interfère pas avec les clics */
+    z-index: 1;
 }
 
 .editable:hover::after {
@@ -621,11 +689,24 @@ select option:hover {
     display: flex;
     align-items: center;
     gap: 6px;
+    overflow: hidden;
+    white-space: normal;
 }
 
 #usersTable .user-details {
-    min-width: 0; /* Permet le text-overflow */
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#usersTable .user-details strong,
+#usersTable .user-details small {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #usersTable .user-name {
@@ -640,11 +721,27 @@ select option:hover {
     display: none; /* Cache la position sur petits écrans */
 }
 
-/* Badges plus petits */
+/* Badges plus petits et alignés */
 #usersTable .badge {
     padding: 0.2rem 0.5rem !important;
     font-size: 0.75rem !important;
     font-weight: 500 !important;
+    display: inline-block;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+/* Alignement des cellules de rôle */
+#usersTable tbody td:nth-child(4) {
+    text-align: center;
+    vertical-align: middle;
+}
+
+/* Alignement des emails */
+#usersTable tbody td:nth-child(3) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Boutons actions plus petits */
@@ -678,7 +775,7 @@ select option:hover {
 
 /* Cellules éditables compactes */
 #usersTable .editable {
-    padding: 0.3rem 0.5rem !important;
+    /* Padding géré par la classe .editable de base */
     font-size: 0.9rem !important;
 }
 
@@ -696,21 +793,71 @@ select option:hover {
     }
 }
 
+/* Responsive Design - Tablettes et écrans moyens */
+@media (max-width: 1400px) {
+    /* Ajustement des colonnes pour tablettes */
+    #usersTable thead th:nth-child(2),
+    #usersTable tbody td:nth-child(2) {
+        width: 180px !important;
+        max-width: 180px !important;
+        min-width: 180px !important;
+    }
+
+    #usersTable thead th:nth-child(3),
+    #usersTable tbody td:nth-child(3) {
+        width: 220px !important;
+        max-width: 220px !important;
+        min-width: 220px !important;
+    }
+
+    #usersTable thead th:nth-child(5),
+    #usersTable tbody td:nth-child(5) {
+        width: 140px !important;
+        max-width: 140px !important;
+        min-width: 140px !important;
+    }
+}
+
 /* Ultra-compact pour très petits écrans */
 @media (max-width: 1200px) {
     #usersTable {
         font-size: 0.75rem;
     }
 
-    #usersTable td {
-        padding: 0.3rem 0.2rem !important;
-        max-width: 120px;
+    #usersTable thead th,
+    #usersTable tbody td {
+        padding: 0.5rem 0.3rem !important;
     }
 
+    /* Ajustements pour petits écrans */
+    #usersTable thead th:nth-child(6),
+    #usersTable tbody td:nth-child(6),
+    #usersTable thead th:nth-child(7),
+    #usersTable tbody td:nth-child(7) {
+        width: 75px !important;
+        max-width: 75px !important;
+        min-width: 75px !important;
+        font-size: 0.7rem;
+    }
+}
+
+@media (max-width: 768px) {
     /* Cache certaines colonnes sur mobile */
     #usersTable th:nth-child(1),
     #usersTable td:nth-child(1) {
         display: none; /* Cache avatar sur très petit écran */
+    }
+
+    /* Réduit encore plus les colonnes numériques */
+    #usersTable thead th:nth-child(6),
+    #usersTable tbody td:nth-child(6),
+    #usersTable thead th:nth-child(7),
+    #usersTable tbody td:nth-child(7),
+    #usersTable thead th:nth-child(8),
+    #usersTable tbody td:nth-child(8) {
+        width: 60px !important;
+        max-width: 60px !important;
+        min-width: 60px !important;
     }
 }
 
@@ -749,24 +896,41 @@ select option:hover {
 
 /* Container optimisé pour le scroll */
 .table-responsive {
-    /* Activer le scroll GPU */
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
     -webkit-overflow-scrolling: touch;
-    transform: translateZ(0);
-    will-change: transform;
+    width: 100% !important;
+    position: relative !important;
+}
+
+.table-responsive::-webkit-scrollbar {
+    height: 8px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
 }
 
 /* Modal avec exactement le même style que les KPIs */
 .modal-content,
 .glass-modal,
 .glass-modal-premium {
-    background: rgba(255, 255, 255, 0.08) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: rgba(15, 40, 60, 0.95) !important;  /* Fond plus opaque et plus foncé */
+    backdrop-filter: blur(30px);
+    -webkit-backdrop-filter: blur(30px);
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
     border-radius: 24px !important;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
     position: relative;
     overflow: hidden;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -894,7 +1058,7 @@ select option:hover {
     padding: 0;
     margin-left: 1rem;
     position: relative;
-    z-index: 1050;
+    z-index: 10000 !important;
 }
 
 .btn-close-glass i {
@@ -919,6 +1083,8 @@ select option:hover {
     border-bottom: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 24px 24px 0 0;
     padding: 1.5rem 2rem;
+    position: relative;
+    z-index: 10000 !important;
 }
 
 .modal-header-content {
@@ -1260,30 +1426,44 @@ select option:hover {
 </style>
 
 <!-- Statistics Cards -->
-<!-- KPIs Premium Row - Exactement comme le Dashboard -->
+<!-- KPIs Premium Row - Statistiques basées sur la BDD d'origine -->
 <div class="row g-4 mb-4">
-    <div class="col-xl-3 col-lg-6">
-        <div class="kpi-card animate-in" style="animation-delay: 0.1s">
+    <!-- Utilisateurs -->
+    <div class="col-xl col-lg-6 col-md-4">
+        <div class="kpi-card animate-in kpi-clickable" id="kpi-all" onclick="filterByKPI('all')" style="animation-delay: 0.1s; cursor: pointer;">
             <div class="kpi-icon" style="background: linear-gradient(135deg, #667eea, #764ba2);">
                 <i class="bi bi-people-fill"></i>
             </div>
-            <div class="kpi-value" id="totalUsers">28</div>
-            <div class="kpi-label">Total Utilisateurs</div>
+            <div class="kpi-value" id="totalUsers">0</div>
+            <div class="kpi-label">Utilisateurs</div>
         </div>
     </div>
 
-    <div class="col-xl-3 col-lg-6">
-        <div class="kpi-card animate-in" style="animation-delay: 0.2s">
+    <!-- Staff -->
+    <div class="col-xl col-lg-6 col-md-4">
+        <div class="kpi-card animate-in kpi-clickable" id="kpi-staff" onclick="filterByKPI('staff')" style="animation-delay: 0.2s; cursor: pointer;">
             <div class="kpi-icon" style="background: linear-gradient(135deg, #f093fb, #f5576c);">
-                <i class="bi bi-briefcase"></i>
+                <i class="bi bi-person-badge-fill"></i>
             </div>
-            <div class="kpi-value" id="totalConsultants">22</div>
-            <div class="kpi-label">Consultants</div>
+            <div class="kpi-value" id="totalStaff">0</div>
+            <div class="kpi-label">Staff</div>
         </div>
     </div>
 
-    <div class="col-xl-3 col-lg-6">
-        <div class="kpi-card animate-in" style="animation-delay: 0.3s">
+    <!-- Intercontrats -->
+    <div class="col-xl col-lg-6 col-md-4">
+        <div class="kpi-card animate-in kpi-clickable" id="kpi-intercontrat" onclick="filterByKPI('intercontrat')" style="animation-delay: 0.3s; cursor: pointer;">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #ffa726, #fb8c00);">
+                <i class="bi bi-hourglass-split"></i>
+            </div>
+            <div class="kpi-value" id="totalIntercontrats">0</div>
+            <div class="kpi-label">Intercontrats</div>
+        </div>
+    </div>
+
+    <!-- Masse Salariale -->
+    <div class="col-xl col-lg-6 col-md-6">
+        <div class="kpi-card animate-in kpi-clickable" id="kpi-salary" onclick="filterByKPI('salary')" style="animation-delay: 0.4s; cursor: pointer;">
             <div class="kpi-icon" style="background: linear-gradient(135deg, #4facfe, #00f2fe);">
                 <i class="bi bi-currency-euro"></i>
             </div>
@@ -1292,13 +1472,14 @@ select option:hover {
         </div>
     </div>
 
-    <div class="col-xl-3 col-lg-6">
-        <div class="kpi-card animate-in" style="animation-delay: 0.4s">
-            <div class="kpi-icon" style="background: linear-gradient(135deg, #fa709a, #fee140);">
-                <i class="bi bi-graph-up"></i>
+    <!-- Marge Globale -->
+    <div class="col-xl col-lg-6 col-md-6">
+        <div class="kpi-card animate-in kpi-clickable" id="kpi-margin" onclick="filterByKPI('margin')" style="animation-delay: 0.5s; cursor: pointer;">
+            <div class="kpi-icon" style="background: linear-gradient(135deg, #43e97b, #38f9d7);">
+                <i class="bi bi-graph-up-arrow"></i>
             </div>
-            <div class="kpi-value" id="avgTJM">€420</div>
-            <div class="kpi-label">TJM Moyen</div>
+            <div class="kpi-value" id="totalMargin">€0</div>
+            <div class="kpi-label">Marge Globale</div>
         </div>
     </div>
 </div>
@@ -1349,9 +1530,22 @@ select option:hover {
 <div class="glass-card" style="animation: fadeInUp 1s ease-out;">
     <div class="table-responsive">
         <table class="table table-hover" id="usersTable">
+            <colgroup>
+                <col style="width: 60px;">   <!-- Avatar -->
+                <col style="width: 180px;">  <!-- Nom -->
+                <col style="width: 220px;">  <!-- Email -->
+                <col style="width: 110px;">  <!-- Rôle -->
+                <col style="width: 150px;">  <!-- Client -->
+                <col style="width: 90px;">   <!-- Salaire -->
+                <col style="width: 80px;">   <!-- TJM -->
+                <col style="width: 100px;">  <!-- Coût Employeur -->
+                <col style="width: 120px;">  <!-- Marge -->
+                <col style="width: 90px;">   <!-- Statut -->
+                <col style="width: 110px;">  <!-- Actions -->
+            </colgroup>
             <thead>
                 <tr>
-                    <th width="30"></th>
+                    <th></th>
                     <th class="sortable" data-sort="name" style="cursor: pointer; position: relative;">
                         Nom
                         <span class="sort-indicator">
@@ -1388,6 +1582,12 @@ select option:hover {
                             <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
                         </span>
                     </th>
+                    <th class="sortable" data-sort="cout_employeur" style="cursor: pointer; position: relative;" title="Coût Employeur">
+                        Coût Empl.
+                        <span class="sort-indicator">
+                            <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
+                        </span>
+                    </th>
                     <th class="sortable" data-sort="margin" style="cursor: pointer; position: relative;">
                         Marge
                         <span class="sort-indicator">
@@ -1400,7 +1600,7 @@ select option:hover {
                             <i class="bi bi-chevron-expand" style="font-size: 0.8rem; opacity: 0.5;"></i>
                         </span>
                     </th>
-                    <th width="120">Actions</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
             <tbody id="usersTableBody">
@@ -2099,7 +2299,8 @@ select option:hover {
     // Variables globales nécessaires pour la compatibilité
     window.currentUserId = <?= $_SESSION['user_id'] ?? 'null' ?>;
     window.isAdmin = <?= $_SESSION['user_role'] === 'admin' ? 'true' : 'false' ?>;
-    let users = []; // Variable globale pour compatibilité
+    let users = []; // Variable globale pour compatibilité (page actuelle)
+    let allUsers = []; // TOUS les utilisateurs (pour filtres KPI)
     let clients = [];
     let editingUser = null;
     let currentViewUser = null;
@@ -2111,13 +2312,224 @@ select option:hover {
         }
     });
 
+    // Charger TOUS les utilisateurs pour les filtres KPI (sans pagination)
+    async function loadAllUsersForFilters() {
+        try {
+            const response = await fetch('/api/users/list?limit=1000', {
+                method: 'GET',
+                headers: {'Accept': 'application/json'}
+            });
+
+            const data = await response.json();
+            if (data.success && data.users) {
+                allUsers = data.users;
+                console.log(`[KPI] Tous les utilisateurs charges: ${allUsers.length}`);
+            } else {
+                console.warn('[KPI] Erreur API:', data.error || 'Reponse invalide');
+            }
+        } catch (error) {
+            console.error('[KPI] Erreur chargement users:', error);
+        }
+    }
+
+    // Charger tous les utilisateurs au démarrage
+    loadAllUsersForFilters();
+
+    // ========== FILTRE PAR KPI ==========
+    let currentKPIFilter = 'all';
+
+    /**
+     * Filtre les utilisateurs selon la KPI cliquée
+     * @param {string} filterType - Type de filtre : 'all', 'staff', 'intercontrat', 'salary', 'margin'
+     */
+    function filterByKPI(filterType) {
+        // Sauvegarder le filtre actuel
+        currentKPIFilter = filterType;
+
+        // Mettre à jour l'état visuel des KPI cards
+        document.querySelectorAll('.kpi-clickable').forEach(card => {
+            card.classList.remove('kpi-filter-active');
+        });
+        document.getElementById('kpi-' + filterType).classList.add('kpi-filter-active');
+
+        // Filtrer le tableau en fonction de la KPI - utiliser TOUS les utilisateurs
+        let filteredUsers = [...allUsers]; // Utilise allUsers au lieu de users paginés
+
+        switch(filterType) {
+            case 'staff':
+                // Filtrer les utilisateurs staff (is_staff = 1)
+                filteredUsers = allUsers.filter(u => u.is_staff == 1);
+                console.log(`[FILTRE] STAFF: ${filteredUsers.length} staff sur ${allUsers.length} users`);
+                break;
+
+            case 'intercontrat':
+                // Filtrer les utilisateurs sans assignation (intercontrats)
+                filteredUsers = allUsers.filter(u =>
+                    (!u.assignmentId || u.assignmentId == 0 || u.assignmentId === null) &&
+                    u.is_staff != 1 &&
+                    parseFloat(u.salary || 0) > 0
+                );
+                console.log(`[FILTRE] INTERCONTRAT: ${filteredUsers.length} intercontrats sur ${allUsers.length} users`);
+                break;
+
+            case 'salary':
+                // Filtrer les utilisateurs avec un salaire défini
+                filteredUsers = allUsers.filter(u => parseFloat(u.salary || 0) > 0);
+                console.log(`[FILTRE] MASSE SALARIALE: ${filteredUsers.length} users avec salaire sur ${allUsers.length} users`);
+                break;
+
+            case 'margin':
+                // Filtrer les utilisateurs en mission avec TJM et salaire
+                filteredUsers = allUsers.filter(u =>
+                    u.assignmentId &&
+                    u.assignmentId > 0 &&
+                    parseFloat(u.tjm || 0) > 0 &&
+                    parseFloat(u.salary || 0) > 0
+                );
+                console.log(`[FILTRE] MARGE: ${filteredUsers.length} users en mission avec marge sur ${allUsers.length} users`);
+                break;
+
+            case 'all':
+            default:
+                // Afficher tous les utilisateurs actifs
+                filteredUsers = allUsers;
+                console.log(`[FILTRE] ALL: ${filteredUsers.length} users`);
+                break;
+        }
+
+        // Utiliser displayUsers() du UsersManager
+        if (window.usersManager && typeof window.usersManager.displayUsers === 'function') {
+            console.log(`[OK] Affichage de ${filteredUsers.length} users via UsersManager.displayUsers()`);
+            window.usersManager.displayUsers(filteredUsers);
+        } else {
+            console.error('[ERROR] UsersManager.displayUsers() non disponible');
+        }
+    }
+
     // Note: loadUsers() est maintenant gérée par UsersManager dans users-optimized.js
     // Fonction temporaire pour la compatibilité avec le code existant
     function loadUsers() {
         if (window.usersManager) {
-            window.usersManager.loadUsers();
+            // Invalider le cache et recharger la page courante
+            window.usersManager.state.cache.clear();
+            window.usersManager.loadUsers(window.usersManager.state.currentPage, false);
         }
     }
+
+    // ========== FONCTIONS HELPER POUR MODALS (sans Bootstrap) ==========
+    // Helper function pour ouvrir les modals (compatible avec ou sans Bootstrap)
+    function openModal(modalElement) {
+        if (!modalElement) {
+            console.error('Modal element not found');
+            return null;
+        }
+
+        // Vérifier si Bootstrap est chargé
+        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            // SOLUTION: Désactiver complètement le backdrop Bootstrap
+            const modal = new bootstrap.Modal(modalElement, {
+                backdrop: false, // ← PAS DE BACKDROP Bootstrap
+                keyboard: true,
+                focus: true
+            });
+            modal.show();
+
+            // Supprimer tout backdrop qui aurait pu être créé
+            setTimeout(() => {
+                const backdrops = document.querySelectorAll('.modal-backdrop');
+                backdrops.forEach(b => b.remove());
+            }, 10);
+
+            return modal;
+        } else {
+            // Fallback : ouvrir la modal manuellement SANS backdrop
+            console.warn('Bootstrap non chargé, ouverture manuelle de la modal');
+            modalElement.classList.add('show');
+            modalElement.style.display = 'block';
+            modalElement.setAttribute('aria-modal', 'true');
+            modalElement.setAttribute('role', 'dialog');
+            modalElement.removeAttribute('inert');
+
+            // Ajouter la classe modal-open pour éviter le scroll
+            document.body.classList.add('modal-open');
+
+            return {
+                hide: function() {
+                    modalElement.classList.remove('show');
+                    modalElement.style.display = 'none';
+                    modalElement.setAttribute('aria-hidden', 'true');
+                    modalElement.removeAttribute('aria-modal');
+                    modalElement.removeAttribute('role');
+                    document.body.classList.remove('modal-open');
+                }
+            };
+        }
+    }
+
+    // Helper function pour fermer les modals
+    function closeModal(modalElement) {
+        if (!modalElement) return;
+
+        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            const modal = bootstrap.Modal.getInstance(modalElement);
+            if (modal) modal.hide();
+        } else {
+            // Animation de fermeture
+            modalElement.classList.remove('show');
+            modalElement.style.display = 'none';
+            modalElement.removeAttribute('aria-modal');
+            modalElement.removeAttribute('role');
+            modalElement.setAttribute('inert', ''); // Plus recommandé que aria-hidden pour les modals fermés
+
+            // Retirer TOUS les backdrops (au cas où il y en aurait plusieurs)
+            const backdrops = document.querySelectorAll('.modal-backdrop');
+            backdrops.forEach(backdrop => {
+                backdrop.classList.remove('show', 'fade');
+                backdrop.remove();
+            });
+
+            // Retirer la classe modal-open du body
+            document.body.classList.remove('modal-open');
+            document.body.style.overflow = '';
+            document.body.style.paddingRight = '';
+        }
+    }
+    // ========== FIN FONCTIONS HELPER MODALS ==========
+
+    // ========== GESTION DES ONGLETS (remplace Bootstrap Pills) ==========
+    function initTabSystem() {
+        // Gérer les clics sur les onglets
+        document.querySelectorAll('[data-bs-toggle="pill"]').forEach(tab => {
+            tab.addEventListener('click', function(e) {
+                e.preventDefault();
+
+                // Retirer 'active' de tous les onglets
+                document.querySelectorAll('[data-bs-toggle="pill"]').forEach(t => {
+                    t.classList.remove('active');
+                    t.style.background = 'rgba(255, 255, 255, 0.1)';
+                });
+
+                // Activer l'onglet cliqué
+                this.classList.add('active');
+                this.style.background = 'rgba(102, 126, 234, 0.8)';
+
+                // Cacher tous les contenus d'onglets
+                document.querySelectorAll('.tab-pane').forEach(pane => {
+                    pane.classList.remove('show', 'active');
+                    pane.style.display = 'none';
+                });
+
+                // Afficher le contenu de l'onglet actif
+                const targetId = this.getAttribute('href');
+                const targetPane = document.querySelector(targetId);
+                if (targetPane) {
+                    targetPane.classList.add('show', 'active');
+                    targetPane.style.display = 'block';
+                }
+            });
+        });
+    }
+    // ========== FIN GESTION DES ONGLETS ==========
 
     // Load clients for dropdown
     function loadClients() {
@@ -2154,18 +2566,48 @@ select option:hover {
         if (formSelectEdit) formSelectEdit.innerHTML = formHtml;
     }
 
-    // Update statistics
-    function updateStats() {
-        const totalUsers = users.length;
-        const consultants = users.filter(u => u.role === 'consultant').length;
-        const totalSalary = users.reduce((sum, u) => sum + (parseFloat(u.salary) || 0), 0);
-        const avgTJM = users.filter(u => u.tjm > 0).reduce((sum, u, _, arr) =>
-            sum + (parseFloat(u.tjm) || 0) / arr.length, 0);
+    // Update statistics - Utilise l'API pour les stats précises de la BDD
+    async function updateStats() {
+        try {
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/stats');
+            const data = await response.json();
 
-        document.getElementById('totalUsers').textContent = totalUsers;
-        document.getElementById('totalConsultants').textContent = consultants;
-        document.getElementById('totalSalary').textContent = '€' + totalSalary.toLocaleString('fr-FR');
-        document.getElementById('avgTJM').textContent = '€' + Math.round(avgTJM);
+            if (data.success && data.stats) {
+                const stats = data.stats;
+
+                // Utilisateurs actifs
+                document.getElementById('totalUsers').textContent = stats.total || 0;
+
+                // Staff
+                document.getElementById('totalStaff').textContent = stats.staff || 0;
+
+                // Intercontrats
+                document.getElementById('totalIntercontrats').textContent = stats.intercontrats || 0;
+
+                // Masse Salariale
+                const masseSalariale = stats.masse_salariale || 0;
+                document.getElementById('totalSalary').textContent = '€' + Math.round(masseSalariale).toLocaleString('fr-FR');
+
+                // Marge Globale
+                const margeGlobale = stats.marge_globale || 0;
+                document.getElementById('totalMargin').textContent = '€' + Math.round(margeGlobale).toLocaleString('fr-FR');
+            }
+        } catch (error) {
+            console.error('Erreur lors du chargement des statistiques:', error);
+            // Fallback sur le calcul local si l'API échoue
+            const totalUsers = users.length;
+            const staff = users.filter(u => u.is_staff == 1).length;
+            const intercontrats = users.filter(u => !u.assignmentId && !u.is_staff).length;
+            const totalSalary = users.reduce((sum, u) => sum + (parseFloat(u.salary) || 0), 0);
+            const totalMargin = users.filter(u => u.assignmentId && u.tjm && u.salary)
+                .reduce((sum, u) => sum + ((parseFloat(u.tjm) * 22) - parseFloat(u.salary)), 0);
+
+            document.getElementById('totalUsers').textContent = totalUsers;
+            document.getElementById('totalStaff').textContent = staff;
+            document.getElementById('totalIntercontrats').textContent = intercontrats;
+            document.getElementById('totalSalary').textContent = '€' + Math.round(totalSalary).toLocaleString('fr-FR');
+            document.getElementById('totalMargin').textContent = '€' + Math.round(totalMargin).toLocaleString('fr-FR');
+        }
     }
 
     // Note: displayUsers() est maintenant gérée par UsersManager dans users-optimized.js
@@ -2181,7 +2623,7 @@ select option:hover {
         if (usersList.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="10" class="text-center py-4">
+                    <td colspan="11" class="text-center py-4">
                         <i class="bi bi-people text-muted" style="font-size: 2rem;"></i>
                         <p class="mt-2 text-muted">Aucun utilisateur trouvé</p>
                     </td>
@@ -2231,10 +2673,13 @@ select option:hover {
                     <td class="editable" data-field="tjm" data-id="${user.id}" title="${user.tjm ? '€' + parseFloat(user.tjm).toLocaleString('fr-FR') : '-'}">
                         ${user.tjm ? '€' + parseInt(user.tjm) : '-'}
                     </td>
-                    <td>
-                        ${user.marge_mensuelle ?
-                            `<span class="badge marge-badge ${user.taux_marge > 30 ? 'bg-success' : user.taux_marge > 15 ? 'bg-warning' : 'bg-danger'}">
-                                €${Math.round(user.marge_mensuelle).toLocaleString('fr-FR')} <small>${Math.round(user.taux_marge)}%</small>
+                    <td title="Coût Employeur Mensuel" style="text-align: right;">
+                        ${user.cout_employeur_mensuel ? '€' + Math.round(user.cout_employeur_mensuel).toLocaleString('fr-FR') : '-'}
+                    </td>
+                    <td style="text-align: center;">
+                        ${user.marge_mensuelle !== null && user.marge_mensuelle !== undefined ?
+                            `<span class="badge marge-badge ${user.marge_mensuelle < 0 || user.taux_marge < 0 ? 'bg-danger' : user.taux_marge > 30 ? 'bg-success' : user.taux_marge > 15 ? 'bg-warning' : 'bg-danger'}">
+                                €${Math.round(user.marge_mensuelle).toLocaleString('fr-FR')} <small>${Math.round(user.taux_marge || 0)}%</small>
                             </span>` : '-'
                         }
                     </td>
@@ -2245,6 +2690,11 @@ select option:hover {
                         <button class="btn btn-sm btn-glass btn-action" onclick="viewUser(${user.id})"
                                 data-bs-toggle="tooltip" title="Voir les détails">
                             <i class="bi bi-eye-fill"></i>
+                        </button>
+                        <button class="btn btn-sm btn-glass btn-action" onclick="editUser(${user.id})"
+                                data-bs-toggle="tooltip" title="Modifier"
+                                style="color: #fbbf24;">
+                            <i class="bi bi-pencil-fill"></i>
                         </button>
                         ${ isAdmin && user.id !== currentUserId ? `
                         <button class="btn btn-sm btn-glass btn-action" onclick="impersonateUser(${user.id})"
@@ -2263,11 +2713,12 @@ select option:hover {
 
         tbody.innerHTML = html;
 
-        // Initialize tooltips
-        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+        // Initialize tooltips (désactivé car Bootstrap n'est pas chargé)
+        // Les tooltips peuvent être réactivés avec une bibliothèque alternative si nécessaire
+        /* const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
         tooltipTriggerList.map(function(tooltipTriggerEl) {
             return new bootstrap.Tooltip(tooltipTriggerEl);
-        });
+        }); */
 
         // Setup inline editing
         setupInlineEditing();
@@ -2494,7 +2945,7 @@ select option:hover {
         loadUserPayslips(user.id);
 
         // Show modal
-        new bootstrap.Modal(document.getElementById('userDetailsModal')).show();
+        openModal(document.getElementById('userDetailsModal'));
     }
 
     // ========== FONCTIONS NOUVELLE MODAL GLASSMORPHISM ==========
@@ -2627,11 +3078,14 @@ select option:hover {
         document.getElementById('viewUserCandidatRef').textContent = user.candidat_reference || '-';
         document.getElementById('viewUserNbCV').textContent = user.nb_cv || '0';
 
-        // S'assurer que le mode VIEW est affiché
-        document.getElementById('userViewMode').style.display = 'block';
-        document.getElementById('userEditMode').style.display = 'none';
-        document.getElementById('viewModeButtons').style.display = 'flex';
-        document.getElementById('editModeButtons').style.display = 'none';
+        // Ouvrir directement en mode EDIT au lieu du mode VIEW
+        document.getElementById('userViewMode').style.display = 'none';
+        document.getElementById('userEditMode').style.display = 'block';
+        document.getElementById('viewModeButtons').style.display = 'none';
+        document.getElementById('editModeButtons').style.display = 'flex';
+
+        // Pré-remplir le formulaire d'édition
+        toggleEditMode();
 
         // Charger les documents (si la fonction existe)
         if (typeof loadUserDocuments === 'function') {
@@ -2667,20 +3121,7 @@ select option:hover {
 
         // Afficher la modal
         const modalElement = document.getElementById('userModal');
-        const modalInstance = new bootstrap.Modal(modalElement);
-        modalInstance.show();
-
-        // Ajouter un event listener explicite pour le bouton de fermeture
-        const closeBtn = document.getElementById('modalCloseBtn');
-        if (closeBtn) {
-            closeBtn.onclick = function() {
-                modalInstance.hide();
-                // Réinitialiser le mode VIEW au cas où on était en mode EDIT
-                if (document.getElementById('userEditMode').style.display !== 'none') {
-                    cancelEditMode();
-                }
-            };
-        }
+        const modalInstance = openModal(modalElement);
     }
 
     // Passer en mode édition
@@ -2773,9 +3214,28 @@ select option:hover {
         document.getElementById('editModeButtons').style.display = 'flex';
     }
 
-    // Annuler l'édition et revenir au mode VIEW
+    // Annuler l'édition et revenir au mode VIEW (ou fermer si mode création)
     function cancelEditMode() {
-        if (!currentViewUser) return;
+        const modalElement = document.getElementById('userModal');
+
+        // Si on est en mode création (pas de currentViewUser), fermer le modal
+        if (!currentViewUser || editingUser === null) {
+            console.log('Annulation - Mode création, fermeture du modal');
+
+            // Réinitialiser le formulaire
+            const form = document.getElementById('userForm');
+            if (form) form.reset();
+
+            // Réinitialiser editingUser
+            editingUser = null;
+
+            // Fermer le modal
+            closeModal(modalElement);
+            return;
+        }
+
+        // Sinon, on est en mode édition, revenir au mode VIEW
+        console.log('Annulation - Mode édition, retour au mode VIEW');
 
         // Réinitialiser le titre
         document.getElementById('userModalTitle').textContent = `${currentViewUser.first_name} ${currentViewUser.last_name}`;
@@ -2791,73 +3251,7 @@ select option:hover {
         document.getElementById('userForm').reset();
     }
 
-    // Sauvegarder les modifications de l'utilisateur
-    function saveUserFromModal() {
-        const form = document.getElementById('userForm');
-
-        // Valider le formulaire
-        if (!form.checkValidity()) {
-            form.classList.add('was-validated');
-            return;
-        }
-
-        const userId = document.getElementById('userId').value;
-        const formData = new FormData(form);
-
-        // Désactiver le bouton de sauvegarde pendant l'envoi
-        const saveBtn = event.target;
-        saveBtn.disabled = true;
-        saveBtn.innerHTML = '<i class="bi bi-hourglass-split me-2"></i>Enregistrement...';
-
-        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/update/' + userId, {
-            method: 'POST',
-            body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Afficher notification de succès
-                if (typeof showNotification === 'function') {
-                    showNotification('Utilisateur modifié avec succès', 'success');
-                }
-
-                // Recharger les données utilisateur
-                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId)
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success && data.user) {
-                            currentViewUser = data.user;
-                            showUserModal(data.user);
-
-                            // Recharger la liste des utilisateurs
-                            if (typeof loadUsers === 'function') {
-                                loadUsers();
-                            }
-                        }
-                    });
-
-                // Fermer la modal après 1 seconde
-                setTimeout(() => {
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('userModal'));
-                    if (modal) modal.hide();
-                }, 1000);
-            } else {
-                if (typeof showNotification === 'function') {
-                    showNotification(data.error || 'Erreur lors de la modification', 'error');
-                }
-                saveBtn.disabled = false;
-                saveBtn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Enregistrer';
-            }
-        })
-        .catch(error => {
-            console.error('Error saving user:', error);
-            if (typeof showNotification === 'function') {
-                showNotification('Erreur de connexion', 'error');
-            }
-            saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Enregistrer';
-        });
-    }
+    // FONCTION SUPPRIMÉE - Doublon, voir la version corrigée plus bas (ligne ~3317)
 
     // Load user documents
     function loadUserDocuments(userId) {
@@ -3049,203 +3443,7 @@ select option:hover {
         });
     });
 
-    // NOTE: Les anciennes fonctions editUser() et showEditUserModal() ont été supprimées
-    // car elles utilisaient l'ancienne modal addUserModal qui n'existe plus.
-    // Utiliser maintenant viewUser() qui gère la nouvelle modal glassmorphism unifiée.
-
-    // Toggle edit mode in combined modal
-    // NOTE: Fonction toggleEditMode désactivée - version dupliquée avec mauvais IDs
-    // La vraie fonction toggleEditMode est à la ligne 2471 et utilise les bons IDs
-    /*
-    function toggleEditMode() {
-        const viewMode = document.getElementById('viewMode');
-        const editMode = document.getElementById('editMode');
-        const btnToggleEdit = document.getElementById('btnToggleEdit');
-        const btnSaveUser = document.getElementById('btnSaveUser');
-        const btnCancelEdit = document.getElementById('btnCancelEdit');
-        const subtitle = document.getElementById('userDetailsSubtitle');
-
-        if (!currentViewUser) return;
-
-        // Passer en mode édition
-        viewMode.style.display = 'none';
-        editMode.style.display = 'block';
-        btnToggleEdit.style.display = 'none';
-        btnSaveUser.style.display = 'inline-block';
-        btnCancelEdit.style.display = 'inline-block';
-        subtitle.textContent = 'Modification des informations';
-
-        // Remplir le formulaire avec les données actuelles
-        populateEditForm(currentViewUser);
-    }
-    */
-
-    // NOTE: Fonction cancelEditMode() DUPLIQUÉE SUPPRIMÉE
-    // Elle utilisait l'ancienne modal (viewMode, editMode, userFormEdit, userDetailsSubtitle)
-    // La vraie fonction cancelEditMode est à la ligne 2669 et utilise les bons IDs
-
-    // NOTE: Fonction populateEditForm() DUPLIQUÉE - ANCIENNE MODAL - NON UTILISÉE
-    /*
-    function populateEditForm_OLD(user) {
-        // Général
-        document.getElementById('userIdEdit').value = user.id || '';
-        document.getElementById('civility_edit').value = user.civility || '';
-        document.getElementById('reference_interne_edit').value = user.reference_interne || '';
-        document.getElementById('matricule_edit').value = user.matricule || '';
-        document.getElementById('first_name_edit').value = user.first_name || '';
-        document.getElementById('last_name_edit').value = user.last_name || '';
-        document.getElementById('email_edit').value = user.email || '';
-        document.getElementById('phone_edit').value = user.phone || '';
-        document.getElementById('address_edit').value = user.address || '';
-        document.getElementById('postal_code_edit').value = user.postal_code || '';
-        document.getElementById('city_edit').value = user.city || '';
-        document.getElementById('country_edit').value = user.country || 'France';
-        document.getElementById('email2_edit').value = user.email2 || '';
-        document.getElementById('email3_edit').value = user.email3 || '';
-        document.getElementById('phone2_edit').value = user.phone2 || '';
-        document.getElementById('address2_edit').value = user.address2 || '';
-
-        // Professionnel
-        document.getElementById('consultant_type_edit').value = user.consultant_type || '';
-        document.getElementById('state_edit').value = user.state || '';
-        document.getElementById('agency_edit').value = user.agency || '';
-        document.getElementById('role_edit').value = user.role || 'consultant';
-        document.getElementById('position_edit').value = user.position || '';
-        document.getElementById('assignmentId_edit').value = user.assignmentId || '';
-        document.getElementById('projet_edit').value = user.projet || '';
-        document.getElementById('contractType_edit').value = user.contractType || 'CDI';
-        document.getElementById('start_date_edit').value = user.start_date || '';
-        document.getElementById('status_edit').value = user.status || 'active';
-        document.getElementById('availability_edit').value = user.availability || '';
-        document.getElementById('mobility_edit').value = user.mobility || '';
-        document.getElementById('state_reason_edit').value = user.state_reason || '';
-        document.getElementById('reason_comment_edit').value = user.reason_comment || '';
-
-        // Financier
-        document.getElementById('currency_edit').value = user.currency || 'EUR';
-        document.getElementById('rate_ht_edit').value = user.rate_ht || '';
-        document.getElementById('salary_edit').value = user.salary || '';
-        document.getElementById('tjm_edit').value = user.tjm || '';
-
-        // Compétences
-        document.getElementById('skills_edit').value = user.skills || '';
-        document.getElementById('application_domain_edit').value = user.application_domain || '';
-        document.getElementById('education_edit').value = user.education || '';
-        document.getElementById('diplomas_edit').value = user.diplomas || '';
-        document.getElementById('experience_edit').value = user.experience || '';
-        document.getElementById('tools_edit').value = user.tools || '';
-        document.getElementById('languages_edit').value = user.languages || '';
-        document.getElementById('sectors_edit').value = user.sectors || '';
-
-        // Administratif
-        document.getElementById('rgpd_consent_edit').value = user.rgpd_consent || '';
-        document.getElementById('image_rights_edit').value = user.image_rights || '';
-        document.getElementById('candidate_reference_edit').value = user.candidate_reference || '';
-        document.getElementById('nb_cv_edit').value = user.nb_cv || '';
-        document.getElementById('seniority_edit').value = user.seniority || '';
-        document.getElementById('active_position_edit').checked = user.active_position == 1 || user.active_position == '1' || false;
-
-        // Calculer la marge
-        calculateMarginEdit();
-    }
-    */
-
-    // NOTE: Fonction calculateMarginEdit() DUPLIQUÉE - ANCIENNE MODAL - NON UTILISÉE
-    /*
-    function calculateMarginEdit_OLD() {
-        const salary = parseFloat(document.getElementById('salary_edit').value) || 0;
-        const tjm = parseFloat(document.getElementById('tjm_edit').value) || 0;
-        const country = document.getElementById('country_edit').value || 'France';
-
-        if (salary > 0 && tjm > 0) {
-            const workDaysPerMonth = 18;
-            const chargesRate = country === 'France' ? 0.45 : 0.30;
-            const coutEmployeur = salary * (1 + chargesRate);
-            const revenu = tjm * workDaysPerMonth;
-            const marge = revenu - coutEmployeur;
-            const tauxMarge = (marge / revenu) * 100;
-
-            const marginEl = document.getElementById('estimatedMarginEdit');
-            const percentEl = document.getElementById('marginPercentageEdit');
-
-            if (marginEl && percentEl) {
-                marginEl.textContent = '€' + Math.round(marge).toLocaleString('fr-FR');
-                percentEl.textContent = tauxMarge.toFixed(1) + '%';
-
-                // Colorer selon le taux
-                if (tauxMarge > 30) {
-                    marginEl.style.color = '#10b981';
-                } else if (tauxMarge > 15) {
-                    marginEl.style.color = '#f59e0b';
-                } else {
-                    marginEl.style.color = '#ef4444';
-                }
-            }
-        } else {
-            document.getElementById('estimatedMarginEdit').textContent = '-';
-            document.getElementById('marginPercentageEdit').textContent = '-';
-        }
-    }
-    */
-
-    // NOTE: Fonction saveUserFromModal() DUPLIQUÉE - ANCIENNE MODAL - NON UTILISÉE
-    // La vraie fonction saveUserFromModal est à la ligne 2687 et utilise userForm (pas userFormEdit)
-    /*
-    async function saveUserFromModal_OLD() {
-        const form = document.getElementById('userFormEdit');
-        if (!form.checkValidity()) {
-            form.reportValidity();
-            return;
-        }
-
-        const userId = document.getElementById('userIdEdit').value;
-        const formData = new FormData(form);
-        const data = Object.fromEntries(formData.entries());
-
-        // Validation des mots de passe
-        if (data.password && data.password !== data.confirm_password) {
-            GlassNotification.show('Les mots de passe ne correspondent pas', 'error');
-            return;
-        }
-
-        // Supprimer confirm_password des données envoyées
-        delete data.confirm_password;
-
-        // Si le mot de passe est vide, le supprimer
-        if (!data.password) {
-            delete data.password;
-        }
-
-        try {
-            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/update/' + userId, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify(data)
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                GlassNotification.show('Utilisateur mis à jour avec succès', 'success');
-
-                // Rafraîchir les données
-                if (window.usersManager) {
-                    await window.usersManager.loadUsers();
-                } else {
-                    loadUsers();
-                }
-
-                // Fermer le modal
-                bootstrap.Modal.getInstance(document.getElementById('userDetailsModal')).hide();
-            } else {
-                GlassNotification.show(result.error || 'Erreur lors de la mise à jour', 'error');
-            }
-        } catch (error) {
-            console.error('Error:', error);
-            GlassNotification.show('Erreur de connexion', 'error');
-        }
-    }
-    */
+    // BUG #6 et #9 CORRIGÉS: Code mort supprimé (anciennes versions dupliquées)
 
     // Delete user
     async function deleteUser(userId) {
@@ -3272,169 +3470,319 @@ select option:hover {
         });
     }
 
-    // TODO: Réimplémenter la modal de création d'utilisateur avec glassmorphism
-    // Pour l'instant commenté car addUserModal n'existe plus
-    /*
-    function openUserModal(userId = null) {
-        const isEdit = userId !== null;
-        const modal = new bootstrap.Modal(document.getElementById('addUserModal'));
+    // ========================================
+    // CORRECTIONS DES BUGS CRITIQUES
+    // ========================================
+
+    // Note: Variable editingUser déjà déclarée ligne 2104
+
+    // BUG #1 CORRIGÉ: Fonction createUser() - Ouvre la modal en mode création
+    window.createUser = function() {
+        console.log('createUser() appelé');
+        editingUser = null; // Mode création
 
         // Réinitialiser le formulaire
-        document.getElementById('userForm').reset();
-        document.getElementById('userId').value = userId || '';
-
-        // Réinitialiser les tabs
-        document.querySelectorAll('.nav-pills .nav-link').forEach((link, index) => {
-            link.classList.toggle('active', index === 0);
-            link.style.background = '';
-        });
-        document.querySelectorAll('.tab-pane').forEach((pane, index) => {
-            pane.classList.toggle('show', index === 0);
-            pane.classList.toggle('active', index === 0);
-        });
-
-        // Mettre à jour le titre et le bouton
-        document.getElementById('modalTitle').textContent = isEdit ? 'Modifier l\'utilisateur' : 'Nouvel utilisateur';
-        document.getElementById('saveUserBtn').innerHTML = isEdit ?
-            '<i class="bi bi-check-lg me-2"></i>Enregistrer les modifications' :
-            '<i class="bi bi-person-plus me-2"></i>Créer l\'utilisateur';
-
-        // Si édition, charger les données
-        if (isEdit) {
-            // Essayer de récupérer depuis le cache ou faire une requête
-            let user = null;
-            if (window.usersManager) {
-                user = window.usersManager.findUserInCache(userId);
-            }
-
-            if (!user) {
-                // Requête pour récupérer les données
-                fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId)
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success && data.user) {
-                            populateUserForm(data.user);
-                        }
-                    });
-            } else {
-                populateUserForm(user);
-            }
-        }
-
-        // Charger les clients pour le dropdown
-        loadClientsForDropdown();
-
-        // Afficher la modal
-        modal.show();
-    }
-
-    // Remplir le formulaire avec les données utilisateur
-    function populateUserForm(user) {
-        // Onglet Général
-        document.getElementById('first_name').value = user.first_name || '';
-        document.getElementById('last_name').value = user.last_name || '';
-        document.getElementById('email').value = user.email || '';
-        document.getElementById('phone').value = user.phone || '';
-        document.getElementById('address').value = user.address || '';
-        document.getElementById('postal_code').value = user.postal_code || '';
-        document.getElementById('city').value = user.city || '';
-        document.getElementById('country').value = user.country || 'France';
-
-        // Onglet Professionnel
-        document.getElementById('role').value = user.role || 'consultant';
-        document.getElementById('position').value = user.position || '';
-        document.getElementById('assignmentId').value = user.assignmentId || '';
-        document.getElementById('projet').value = user.projet || '';
-        document.getElementById('contractType').value = user.contractType || 'CDI';
-        document.getElementById('start_date').value = user.start_date || '';
-        document.getElementById('status').value = user.status || 'active';
-
-        // Onglet Financier
-        document.getElementById('salary').value = user.salary || '';
-        document.getElementById('tjm').value = user.tjm || '';
-
-        // Pas de mot de passe en édition
-        document.getElementById('password').value = '';
-        document.getElementById('confirm_password').value = '';
-
-        // Calculer la marge
-        calculateMargin();
-    }
-
-    // Charger les clients pour le dropdown
-    function loadClientsForDropdown() {
-        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'}
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success && data.clients) {
-                const select = document.getElementById('assignmentId');
-                select.innerHTML = '<option value="">Aucun client</option>';
-                data.clients.forEach(client => {
-                    select.innerHTML += `<option value="${client.id}">${client.name}</option>`;
-                });
-            }
-        });
-    }
-    */
-
-    // Adapter les fonctions existantes - VERSION TEMPORAIRE
-    function createUser() {
-        // TODO: Réimplémenter avec une modal glassmorphism pour créer un user
-        if (typeof GlassNotification !== 'undefined') {
-            GlassNotification.showAlert('Fonctionnalité de création en cours de réimplémentation', 'info');
-        } else {
-            alert('Fonctionnalité de création en cours de réimplémentation');
-        }
-    }
-
-    // Fonction saveUser commentée car elle utilise addUserModal
-    /*
-    function saveUser() {
         const form = document.getElementById('userForm');
-        if (!form.checkValidity()) {
-            form.reportValidity();
+        console.log('Form trouvé:', form);
+        if (form) {
+            form.reset();
+        }
+
+        // Mettre à jour le titre de la modal
+        const modalTitle = document.getElementById('userModalTitle');
+        const modalSubtitle = document.getElementById('userModalSubtitle');
+        console.log('Modal title:', modalTitle);
+        console.log('Modal subtitle:', modalSubtitle);
+
+        if (modalTitle) modalTitle.textContent = 'Nouvel Utilisateur';
+        if (modalSubtitle) modalSubtitle.textContent = "Création d'un nouvel utilisateur";
+
+        // Ouvrir la modal
+        const modalElement = document.getElementById('userModal');
+        console.log('Modal element:', modalElement);
+
+        if (modalElement) {
+            openModal(modalElement);
+            console.log('Modal ouverte');
+
+            // Passer en mode édition APRÈS l'ouverture
+            setTimeout(() => {
+                const viewMode = document.getElementById('userViewMode');
+                const editMode = document.getElementById('userEditMode');
+                const viewButtons = document.getElementById('viewModeButtons');
+                const editButtons = document.getElementById('editModeButtons');
+
+                if (viewMode) viewMode.style.display = 'none';
+                if (editMode) editMode.style.display = 'block';
+                if (viewButtons) viewButtons.style.display = 'none';
+                if (editButtons) editButtons.style.display = 'flex';
+
+                // Initialiser le système d'onglets
+                initTabSystem();
+
+                console.log('Mode édition activé');
+            }, 100);
+        } else {
+            console.error('Modal element not found!');
+        }
+    };
+
+    // BUG #2 CORRIGÉ: Fonction editUser() - Ouvre la modal en mode édition
+    async function editUser(userId) {
+        try {
+            // Charger les données de l'utilisateur
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/users/get/' + userId);
+            const data = await response.json();
+
+            if (data.success && data.user) {
+                editingUser = data.user;
+
+                // Afficher les données en mode view d'abord
+                await viewUser(userId);
+
+                // Puis passer en mode édition
+                setTimeout(() => {
+                    toggleEditMode();
+                }, 300);
+            } else {
+                if (typeof GlassNotification !== 'undefined') {
+                    GlassNotification.showAlert('Utilisateur non trouvé', 'error');
+                } else {
+                    alert('Utilisateur non trouvé');
+                }
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            if (typeof GlassNotification !== 'undefined') {
+                GlassNotification.showAlert('Erreur de chargement', 'error');
+            } else {
+                alert('Erreur de chargement');
+            }
+        }
+    }
+
+    // BUG #3 CORRIGÉ: Fonction saveUserFromModal() - Sauvegarde création ou modification
+    async function saveUserFromModal() {
+        const form = document.getElementById('userForm');
+        if (!form) {
+            console.error('Form not found');
             return;
         }
 
-        const formData = new FormData(form);
-        const endpoint = editingUser ? '/api/users/update' : '/api/users/create';
-
-        fetch(endpoint, {
-            method: 'POST',
-            body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                showNotification(editingUser ? 'Utilisateur modifié' : 'Utilisateur ajouté');
-                bootstrap.Modal.getInstance(document.getElementById('addUserModal')).hide();
-                resetForm();
-                loadUsers();
-            } else {
-                showNotification(data.error || 'Erreur', 'error');
+        // Vérifier que le mode édition est bien affiché
+        const editMode = document.getElementById('userEditMode');
+        if (!editMode || editMode.style.display === 'none') {
+            console.error('Mode édition non visible');
+            if (typeof GlassNotification !== 'undefined') {
+                GlassNotification.showAlert('Erreur: le formulaire n\'est pas visible', 'error');
             }
-        })
-        .catch(error => {
+            return;
+        }
+
+        // Validation manuelle des champs requis (pour éviter les problèmes avec les champs cachés)
+        const requiredFields = [
+            { id: 'edit_first_name', label: 'Prénom' },
+            { id: 'edit_last_name', label: 'Nom' },
+            { id: 'edit_email1', label: 'Email' },
+            { id: 'edit_role', label: 'Rôle système' },
+            { id: 'edit_country', label: 'Pays de rattachement' }
+        ];
+
+        console.log('=== DÉBUT VALIDATION ===');
+        for (const field of requiredFields) {
+            const input = document.getElementById(field.id);
+            console.log(`Validation ${field.id}:`, {
+                exists: !!input,
+                value: input?.value,
+                offsetParent: input?.offsetParent,
+                display: input ? window.getComputedStyle(input).display : 'N/A',
+                visibility: input ? window.getComputedStyle(input).visibility : 'N/A'
+            });
+
+            // Vérifier que le champ existe
+            if (!input) {
+                console.error(`Champ ${field.id} introuvable`);
+                continue;
+            }
+
+            // Vérifier si le champ ou son parent est visible
+            const isVisible = input.offsetParent !== null &&
+                            window.getComputedStyle(input).display !== 'none' &&
+                            window.getComputedStyle(input).visibility !== 'hidden';
+
+            if (!isVisible) {
+                console.warn(`Champ ${field.id} non visible, validation ignorée`);
+                continue;
+            }
+
+            if (!input.value || input.value.trim() === '') {
+                console.error(`Champ ${field.id} vide`);
+                if (typeof GlassNotification !== 'undefined') {
+                    GlassNotification.showAlert(`Le champ "${field.label}" est requis`, 'error');
+                } else {
+                    alert(`Le champ "${field.label}" est requis`);
+                }
+                input.focus();
+                return;
+            }
+        }
+        console.log('=== VALIDATION OK ===');
+
+        const formData = new FormData(form);
+
+        // Mapper email1 vers email pour la compatibilité avec l'API
+        if (formData.has('email1') && !formData.has('email')) {
+            formData.append('email', formData.get('email1'));
+        }
+
+        // Mapper phone1 vers phone
+        if (formData.has('phone1') && !formData.has('phone')) {
+            formData.append('phone', formData.get('phone1'));
+        }
+
+        // Mapper les noms de champs pour la compatibilité DB (firstname vs first_name)
+        if (formData.has('first_name')) {
+            formData.append('firstname', formData.get('first_name'));
+        }
+        if (formData.has('last_name')) {
+            formData.append('lastname', formData.get('last_name'));
+        }
+
+        // Mapper assignment_id / assignmentId
+        if (formData.has('assignment_id')) {
+            formData.append('assignmentId', formData.get('assignment_id'));
+        } else if (formData.has('assignmentId')) {
+            formData.append('assignment_id', formData.get('assignmentId'));
+        }
+
+        console.log('FormData envoyé:', Array.from(formData.entries()));
+
+        // Déterminer l'endpoint selon le mode (création ou édition)
+        // Utiliser currentViewUser ou editingUser ou l'ID du champ caché
+        const userId = document.getElementById('userId')?.value ||
+                       currentViewUser?.id ||
+                       editingUser?.id;
+
+        const isEdit = userId && userId !== '';
+        const endpoint = (typeof config !== 'undefined' ? config.apiPath : '/api') +
+                        (isEdit ? '/users/update/' + userId : '/users/create');
+
+        // Si édition, ajouter l'ID au formData aussi
+        if (isEdit) {
+            formData.append('user_id', userId);
+        }
+
+        // Désactiver le bouton et afficher un loader
+        const saveBtn = document.querySelector('#editModeButtons .btn-primary-glass');
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="bi bi-hourglass-split me-2"></i>Enregistrement...';
+        }
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                // Notification de succès
+                if (typeof GlassNotification !== 'undefined') {
+                    GlassNotification.showAlert(
+                        isEdit ? 'Utilisateur modifié avec succès' : 'Utilisateur créé avec succès',
+                        'success'
+                    );
+                } else {
+                    alert(isEdit ? 'Utilisateur modifié' : 'Utilisateur créé');
+                }
+
+                // Fermer la modal
+                const modalElement = document.getElementById('userModal');
+                closeModal(modalElement);
+
+                // Recharger la liste en invalidant le cache
+                console.log('Rechargement de la liste...', {
+                    usersManager: !!window.usersManager,
+                    currentPage: window.usersManager?.state?.currentPage
+                });
+
+                // Solution temporaire : recharger la page pour afficher le nouvel utilisateur
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+
+                // Réinitialiser
+                editingUser = null;
+            } else {
+                if (typeof GlassNotification !== 'undefined') {
+                    GlassNotification.showAlert(data.error || 'Erreur lors de la sauvegarde', 'error');
+                } else {
+                    alert(data.error || 'Erreur');
+                }
+            }
+        } catch (error) {
             console.error('Error:', error);
-            showNotification('Erreur de connexion', 'error');
-        });
+            if (typeof GlassNotification !== 'undefined') {
+                GlassNotification.showAlert('Erreur de connexion', 'error');
+            } else {
+                alert('Erreur de connexion');
+            }
+        } finally {
+            // Réactiver le bouton en cas d'erreur
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Enregistrer';
+            }
+        }
     }
-    */
+
+    // BUG #4 CORRIGÉ: Fonction resetForm() avec les bons IDs
+    function resetForm() {
+        const form = document.getElementById('userForm');
+        if (form) {
+            form.reset();
+        }
+        editingUser = null;
+
+        // Réinitialiser l'affichage de la modal
+        document.getElementById('userViewMode').style.display = 'block';
+        document.getElementById('userEditMode').style.display = 'none';
+        document.getElementById('viewModeButtons').style.display = 'flex';
+        document.getElementById('editModeButtons').style.display = 'none';
+    }
 
     // Export users
     function exportUsers() {
-        window.location.href = config.basePath + '/api/users/export';
+        const basePath = (typeof config !== 'undefined' ? config.basePath : '<?php echo $BASE_URL; ?>');
+        window.location.href = basePath + '/api/users/export';
     }
 
-    // Reset form
-    function resetForm() {
-        document.getElementById('userForm').reset();
-        document.getElementById('userId').value = '';
-        document.getElementById('modalTitle').textContent = 'Ajouter un Utilisateur';
-        editingUser = null;
+    // BUG #10 CORRIGÉ: Fonction loadClientsForDropdown()
+    async function loadClientsForDropdown() {
+        try {
+            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list');
+            const data = await response.json();
+
+            if (data.success && data.clients) {
+                const select = document.getElementById('edit_client_id');
+                if (select) {
+                    // Vider les options existantes
+                    select.innerHTML = '<option value="">-- Sélectionner un client --</option>';
+
+                    // Ajouter les clients
+                    data.clients.forEach(client => {
+                        const option = document.createElement('option');
+                        option.value = client.id;
+                        option.textContent = client.name || client.client_name;
+                        select.appendChild(option);
+                    });
+                }
+            }
+        } catch (error) {
+            console.error('Error loading clients:', error);
+        }
     }
 
     // Format date
@@ -3444,18 +3792,28 @@ select option:hover {
         return date.toLocaleDateString('fr-FR');
     }
 
-    // Search filter
-    let searchTimeout;
-    document.getElementById('searchUser').addEventListener('input', function(e) {
-        clearTimeout(searchTimeout);
-        searchTimeout = setTimeout(() => {
-            const search = e.target.value.toLowerCase();
+    // Search filter - Optimized with RAF debouncing
+    const debouncedSearch = typeof window.HeliosPerformance !== 'undefined'
+        ? window.HeliosPerformance.debounce(function(searchValue) {
+            const search = searchValue.toLowerCase();
+            const filtered = users.filter(user => {
+                const searchText = `${user.first_name} ${user.last_name} ${user.email}`.toLowerCase();
+                return searchText.includes(search);
+            });
+            requestAnimationFrame(() => displayUsers(filtered));
+        }, 200)
+        : function(searchValue) {
+            // Fallback
+            const search = searchValue.toLowerCase();
             const filtered = users.filter(user => {
                 const searchText = `${user.first_name} ${user.last_name} ${user.email}`.toLowerCase();
                 return searchText.includes(search);
             });
             displayUsers(filtered);
-        }, 300);
+        };
+
+    document.getElementById('searchUser').addEventListener('input', function(e) {
+        debouncedSearch(e.target.value);
     });
 
     // Role filter
@@ -3557,12 +3915,51 @@ select option:hover {
     // NOTE: addUserModal n'existe plus (supprimée lors du refactoring glassmorphism)
     // La nouvelle modal userModal gère son propre reset via cancelEditMode()
 
-    // Initialize on page load
-    document.addEventListener('DOMContentLoaded', loadUsers);
+    // Gestionnaire global pour fermer le modal avec le bouton X
+    document.addEventListener('DOMContentLoaded', function() {
+        // Gestionnaire pour le bouton de fermeture avec délégation d'événement
+        document.body.addEventListener('click', function(e) {
+            // Vérifier si le clic est sur le bouton de fermeture ou un de ses enfants
+            const closeBtn = e.target.closest('#modalCloseBtn');
+            if (closeBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+
+                const userModal = document.getElementById('userModal');
+                if (userModal) {
+                    closeModal(userModal);
+                    // Réinitialiser au mode VIEW
+                    const editMode = document.getElementById('userEditMode');
+                    const viewMode = document.getElementById('userViewMode');
+                    if (editMode && editMode.style.display !== 'none') {
+                        if (typeof cancelEditMode === 'function') {
+                            cancelEditMode();
+                        } else {
+                            editMode.style.display = 'none';
+                            if (viewMode) viewMode.style.display = 'block';
+                        }
+                    }
+                }
+            }
+        }, true); // true = capture phase pour intercepter avant le backdrop
+
+        // Charger les utilisateurs
+        loadUsers();
+
+        // Charger les statistiques
+        updateStats();
+
+        // ===== ALIGNEMENT DES COLONNES =====
+        // Avec le nouveau CSS corrigé, nous n'avons plus besoin de la solution JavaScript
+        // Le CSS utilise désormais display: table-header-group et table-row-group
+        // qui garantit un alignement parfait entre thead et tbody
+        console.log('✅ Alignement des colonnes géré par CSS (display: table-header-group/table-row-group)');
+    });
 </script>
 
 <?php
 require_once __DIR__ . '/../helpers.php';
 $content = ob_get_clean();
 include __DIR__ . '/template-glassmorphism.phtml';
-?>
+?>   

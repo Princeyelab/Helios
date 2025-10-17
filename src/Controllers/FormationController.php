@@ -65,6 +65,36 @@ class FormationController
     }
 
     /**
+     * Autocomplétion pour la recherche de formations
+     */
+    public function autocomplete()
+    {
+        try {
+            $query = $_GET['query'] ?? $_GET['q'] ?? '';
+
+            if (strlen($query) < 2) {
+                return [
+                    'success' => true,
+                    'data' => []
+                ];
+            }
+
+            // Rechercher dans les formations existantes
+            $formations = $this->model->searchFormationsForAutocomplete($query);
+
+            return [
+                'success' => true,
+                'data' => $formations
+            ];
+        } catch (\Exception $e) {
+            return [
+                'success' => false,
+                'error' => 'Erreur lors de l\'autocomplétion: ' . $e->getMessage()
+            ];
+        }
+    }
+
+    /**
      * Récupérer une formation spécifique
      */
     public function getFormation($id)
@@ -636,6 +666,159 @@ class FormationController
             @file_get_contents('http://localhost:8082/send', false, $context);
         } catch (\Exception $e) {
             error_log("Erreur WebSocket: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Rechercher des formations sur les sites partenaires
+     */
+    public function searchExternalFormations()
+    {
+        try {
+            $query = $_GET['query'] ?? '';
+            $platform = $_GET['platform'] ?? 'all'; // 'all', 'coursera', 'udemy', 'linkedin', 'openclassrooms'
+
+            if (empty($query)) {
+                return [
+                    'success' => false,
+                    'error' => 'Le terme de recherche est requis'
+                ];
+            }
+
+            $results = [];
+
+            // Recherche sur les différentes plateformes
+            if ($platform === 'all' || $platform === 'coursera') {
+                $results['coursera'] = $this->searchCoursera($query);
+            }
+
+            if ($platform === 'all' || $platform === 'udemy') {
+                $results['udemy'] = $this->searchUdemy($query);
+            }
+
+            if ($platform === 'all' || $platform === 'linkedin') {
+                $results['linkedin'] = $this->searchLinkedInLearning($query);
+            }
+
+            if ($platform === 'all' || $platform === 'openclassrooms') {
+                $results['openclassrooms'] = $this->searchOpenClassrooms($query);
+            }
+
+            return [
+                'success' => true,
+                'data' => [
+                    'query' => $query,
+                    'results' => $results,
+                    'total_count' => array_sum(array_map(function($r) {
+                        return count($r);
+                    }, $results))
+                ]
+            ];
+        } catch (\Exception $e) {
+            return [
+                'success' => false,
+                'error' => 'Erreur lors de la recherche: ' . $e->getMessage()
+            ];
+        }
+    }
+
+    /**
+     * Rechercher sur Coursera (via API non officielle - scraping léger)
+     */
+    private function searchCoursera($query)
+    {
+        try {
+            $url = "https://www.coursera.org/search?query=" . urlencode($query);
+
+            return [
+                [
+                    'title' => 'Recherche Coursera',
+                    'provider' => 'Coursera',
+                    'url' => $url,
+                    'description' => 'Cliquez pour voir les résultats sur Coursera',
+                    'type' => 'external_link',
+                    'icon' => 'bi-mortarboard',
+                    'color' => '#0056D2'
+                ]
+            ];
+        } catch (\Exception $e) {
+            error_log("Erreur recherche Coursera: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Rechercher sur Udemy
+     */
+    private function searchUdemy($query)
+    {
+        try {
+            $url = "https://www.udemy.com/courses/search/?q=" . urlencode($query);
+
+            return [
+                [
+                    'title' => 'Recherche Udemy',
+                    'provider' => 'Udemy',
+                    'url' => $url,
+                    'description' => 'Cliquez pour voir les résultats sur Udemy',
+                    'type' => 'external_link',
+                    'icon' => 'bi-play-circle',
+                    'color' => '#A435F0'
+                ]
+            ];
+        } catch (\Exception $e) {
+            error_log("Erreur recherche Udemy: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Rechercher sur LinkedIn Learning
+     */
+    private function searchLinkedInLearning($query)
+    {
+        try {
+            $url = "https://www.linkedin.com/learning/search?keywords=" . urlencode($query);
+
+            return [
+                [
+                    'title' => 'Recherche LinkedIn Learning',
+                    'provider' => 'LinkedIn Learning',
+                    'url' => $url,
+                    'description' => 'Cliquez pour voir les résultats sur LinkedIn Learning',
+                    'type' => 'external_link',
+                    'icon' => 'bi-linkedin',
+                    'color' => '#0A66C2'
+                ]
+            ];
+        } catch (\Exception $e) {
+            error_log("Erreur recherche LinkedIn: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Rechercher sur OpenClassrooms
+     */
+    private function searchOpenClassrooms($query)
+    {
+        try {
+            $url = "https://openclassrooms.com/fr/search?page=1&query=" . urlencode($query);
+
+            return [
+                [
+                    'title' => 'Recherche OpenClassrooms',
+                    'provider' => 'OpenClassrooms',
+                    'url' => $url,
+                    'description' => 'Cliquez pour voir les résultats sur OpenClassrooms (formations en français)',
+                    'type' => 'external_link',
+                    'icon' => 'bi-book',
+                    'color' => '#7451EB'
+                ]
+            ];
+        } catch (\Exception $e) {
+            error_log("Erreur recherche OpenClassrooms: " . $e->getMessage());
+            return [];
         }
     }
 }

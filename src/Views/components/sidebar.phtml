@@ -101,11 +101,26 @@ if (empty($currentPage)) $currentPage = '/dashboard';
             transparent 70%
         );
         animation: shimmer 8s infinite;
+        will-change: transform;
+        transform: translateZ(0);
     }
 
     @keyframes shimmer {
-        0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
-        100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        0% { transform: translate3d(-100%, -100%, 0) rotate(45deg); }
+        100% { transform: translate3d(100%, 100%, 0) rotate(45deg); }
+    }
+
+    /* OPTIMISATION: Pause animation shimmer sur mobile et reduced motion */
+    @media (max-width: 768px) {
+        .sidebar-header::before {
+            animation: none;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .sidebar-header::before {
+            animation: none;
+        }
     }
 
     /* Logo avec proportion dorée */

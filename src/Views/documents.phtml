@@ -385,7 +385,7 @@ ob_start();
                     <div class="mb-3">
                         <label class="form-label" style="color: rgba(255, 255, 255, 0.8);">Type de Document</label>
                         <select class="form-select" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.95); border: 1px solid rgba(255, 255, 255, 0.1);" id="docType" required>
-                            <option value="administrative" data-category="identity">Pièce d'identité</option>
+                            <option value="administrative" data-category="identity">Carte d'identité</option>
                             <option value="administrative" data-category="social">Carte vitale</option>
                             <option value="administrative" data-category="bank">RIB</option>
                             <option value="certificate" data-category="diploma">Diplôme</option>
@@ -492,7 +492,9 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function loadDocuments() {
-    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/list')
+    // Utiliser le bon chemin vers le dispatcher
+    const apiUrl = '<?php echo $BASE_URL; ?>/dispatcher.php/documents/list';
+    fetch(apiUrl)
         .then(response => response.json())
         .then(data => {
             if (data.success) {
@@ -593,22 +595,43 @@ function displayDocumentsGrid(documents) {
 
     return documents.map(doc => {
         const isNew = !doc.viewed_by_user;
-        const iconClass = getDocumentIcon(doc.type);
+        // Utiliser la catégorie si elle existe, sinon le type
+        const iconClass = getDocumentIcon(doc.category || doc.type);
 
         // Utiliser le nom original de la BDD qui contient déjà le bon nom descriptif
         let docTitle = doc.original_name || 'Document';
 
-        // Si le nom est "Document PDF" ou générique, essayer d'améliorer
-        if (docTitle === 'Document' || docTitle === 'Document PDF' || docTitle.startsWith('DOC_')) {
-            // Seulement dans ce cas, essayer de déduire du filename
-            if (doc.filename) {
-                if (doc.filename.includes('CNI_') || doc.filename.includes('identity_')) docTitle = 'Carte d\'identité';
-                else if (doc.filename.includes('VITALE_') || doc.filename.includes('social_')) docTitle = 'Carte vitale';
-                else if (doc.filename.includes('RIB_') || doc.filename.includes('rib_')) docTitle = 'RIB';
-                else if (doc.filename.includes('CONTRAT_') || doc.filename.includes('contract_')) docTitle = 'Contrat de travail';
-                else if (doc.filename.includes('PASSEPORT_') || doc.filename.includes('Passeport')) docTitle = 'Passeport';
-                else if (doc.filename.includes('CV_')) docTitle = 'CV';
-                else if (doc.filename.includes('DIPLOME_')) docTitle = 'Diplôme';
+        // Si le nom est "Document PDF", générique, NULL ou ressemble au filename technique
+        if (!docTitle || docTitle === 'Document' || docTitle === 'Document PDF' ||
+            docTitle.startsWith('DOC_') || docTitle.startsWith('CNI_') ||
+            docTitle.startsWith('VITALE_') || docTitle.startsWith('RIB_') ||
+            docTitle.startsWith('DIPLOME_') || docTitle.startsWith('CONTRAT_') ||
+            docTitle.startsWith('IDENTITY_') || docTitle.startsWith('SOCIAL_') ||
+            docTitle.startsWith('BANK_') || docTitle === doc.filename) {
+
+            // Déduire le nom à partir du filename ou de la catégorie
+            if (doc.category) {
+                // Utiliser la catégorie si elle existe
+                switch(doc.category) {
+                    case 'identity': docTitle = 'Carte d\'identité'; break;
+                    case 'social': docTitle = 'Carte vitale'; break;
+                    case 'bank':
+                    case 'rib': docTitle = 'RIB'; break;
+                    case 'diploma': docTitle = 'Diplôme'; break;
+                    case 'contract': docTitle = 'Contrat de travail'; break;
+                    default: docTitle = 'Document'; break;
+                }
+            } else if (doc.filename) {
+                // Sinon, déduire du filename
+                const fname = doc.filename.toUpperCase();
+                if (fname.includes('CNI') || fname.includes('IDENTITY')) docTitle = 'Carte d\'identité';
+                else if (fname.includes('VITALE') || fname.includes('SOCIAL')) docTitle = 'Carte vitale';
+                else if (fname.includes('RIB') || fname.includes('BANK')) docTitle = 'RIB';
+                else if (fname.includes('CONTRAT') || fname.includes('CONTRACT')) docTitle = 'Contrat de travail';
+                else if (fname.includes('PASSEPORT') || fname.includes('PASSPORT')) docTitle = 'Passeport';
+                else if (fname.includes('CV')) docTitle = 'CV';
+                else if (fname.includes('DIPLOME') || fname.includes('DIPLOMA')) docTitle = 'Diplôme';
+                else docTitle = 'Document';
             }
         }
 
@@ -764,12 +787,16 @@ function uploadForEmployee(employeeId, type) {
 document.getElementById('uploadDocumentForm')?.addEventListener('submit', function(e) {
     e.preventDefault();
 
+    const docTypeSelect = document.getElementById('docType');
+    const selectedOption = docTypeSelect.options[docTypeSelect.selectedIndex];
+
     const formData = new FormData();
     formData.append('userId', document.getElementById('docUserId').value);
-    formData.append('type', document.getElementById('docType').value);
+    formData.append('type', docTypeSelect.value);
+    formData.append('category', selectedOption.getAttribute('data-category'));
     formData.append('file', document.getElementById('docFile').files[0]);
 
-    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/upload', {
+    fetch('<?php echo $BASE_URL; ?>/dispatcher.php/documents/upload', {
         method: 'POST',
         body: formData
     })
@@ -822,7 +849,7 @@ document.getElementById('uploadPayslipForm')?.addEventListener('submit', functio
     formData.append('period', document.getElementById('payslipPeriod').value);
     formData.append('file', document.getElementById('payslipFile').files[0]);
 
-    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/payslip/upload', {
+    fetch('<?php echo $BASE_URL; ?>/dispatcher.php/documents/payslip/upload', {
         method: 'POST',
         body: formData
     })
@@ -844,11 +871,11 @@ document.getElementById('uploadPayslipForm')?.addEventListener('submit', functio
 
 // Document actions
 function viewDocument(id, type) {
-    const url = `/api/documents/view?id=${id}&type=${type}`;
+    const url = '<?php echo $BASE_URL; ?>/dispatcher.php/documents/view?id=' + id + '&type=' + type;
     window.open(url, '_blank');
 
     // Mark as viewed
-    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/mark-viewed', {
+    fetch('<?php echo $BASE_URL; ?>/dispatcher.php/documents/mark-viewed', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({docId: id, type: type})
@@ -865,7 +892,9 @@ async function deleteDocument(event, id, type) {
         return;
     }
 
-    const endpoint = type === 'payslip' ? '/api/documents/payslip/delete' : '/api/documents/delete';
+    const endpoint = type === 'payslip' ?
+        '<?php echo $BASE_URL; ?>/dispatcher.php/documents/payslip/delete' :
+        '<?php echo $BASE_URL; ?>/dispatcher.php/documents/delete';
     const data = type === 'payslip' ? {payslipId: id} : {documentId: id};
 
     fetch(endpoint, {
@@ -923,7 +952,9 @@ document.getElementById('renameDocumentForm')?.addEventListener('submit', functi
         return;
     }
 
-    const endpoint = type === 'payslip' ? '/api/documents/payslip/rename' : '/api/documents/rename';
+    const endpoint = type === 'payslip' ?
+        '<?php echo $BASE_URL; ?>/dispatcher.php/documents/payslip/rename' :
+        '<?php echo $BASE_URL; ?>/dispatcher.php/documents/rename';
     const data = type === 'payslip' ?
         {payslipId: id, newName: newName} :
         {documentId: id, newName: newName};
@@ -973,15 +1004,12 @@ function formatDate(dateString) {
 }
 
 function isAdmin() {
-    return <?php
-require_once __DIR__ . '/../helpers.php'; echo $_SESSION['user_role'] === 'admin' ? 'true' : 'false'; ?>;
+    return <?php echo $_SESSION['user_role'] === 'admin' ? 'true' : 'false'; ?>;
 }
 
 // Polling HTTP pour les notifications en temps réel (remplace WebSocket)
-const userId = <?php
-require_once __DIR__ . '/../helpers.php'; echo json_encode($_SESSION['user_id'] ?? ''); ?>;
-const username = <?php
-require_once __DIR__ . '/../helpers.php'; echo json_encode($_SESSION['username'] ?? 'User'); ?>;
+const userId = <?php echo json_encode($_SESSION['user_id'] ?? ''); ?>;
+const username = <?php echo json_encode($_SESSION['username'] ?? 'User'); ?>;
 
 let lastNotificationCheck = Date.now();
 let pollingInterval = null;
@@ -1251,7 +1279,6 @@ document.addEventListener('DOMContentLoaded', () => {
 </style>
 
 <?php
-require_once __DIR__ . '/../helpers.php';
 $content = ob_get_clean();
 include __DIR__ . '/template-glassmorphism.phtml';
 ?>

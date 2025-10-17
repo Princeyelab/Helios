@@ -634,11 +634,19 @@ ob_start();
     let currentView = 'table';
     let currentClientId = null;
 
-    // Load clients
+    // Load clients - Optimized with caching
     async function loadClients() {
         try {
-            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list');
-            const data = await response.json();
+            const fetchFunc = typeof window.HeliosPerformance !== 'undefined'
+                ? window.HeliosPerformance.optimizedFetch
+                : fetch;
+
+            const url = (typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/list';
+            const response = typeof window.HeliosPerformance !== 'undefined'
+                ? await fetchFunc(url, { cache: true, cacheTime: 30000 })
+                : await fetch(url).then(r => r.json());
+
+            const data = typeof window.HeliosPerformance !== 'undefined' ? response : response;
 
             if (data.success) {
                 clients = data.clients || data.data || [];
@@ -653,14 +661,22 @@ ob_start();
         }
     }
 
-    // Update statistics
+    // Update statistics - Optimized with caching
     async function updateStats() {
         const totalClients = clients.length;
 
-        // Fetch stats from API for most profitable client and TJM moyen from CRA data
+        // Fetch stats from API - with caching
         try {
-            const response = await fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/stats');
-            const data = await response.json();
+            const fetchFunc = typeof window.HeliosPerformance !== 'undefined'
+                ? window.HeliosPerformance.optimizedFetch
+                : fetch;
+
+            const url = (typeof config !== 'undefined' ? config.apiPath : '/api') + '/clients/stats';
+            const response = typeof window.HeliosPerformance !== 'undefined'
+                ? await fetchFunc(url, { cache: true, cacheTime: 30000 })
+                : await fetch(url).then(r => r.json());
+
+            const data = typeof window.HeliosPerformance !== 'undefined' ? response : response;
 
             if (data.success) {
                 // Update most profitable client

@@ -36,7 +36,7 @@ if ($isProduction) {
     $dbPass = 'HelloLyon2024';  // Mot de passe de la DB en production
 } else {
     // Local/Docker
-    $dbHost = getenv('DB_HOST');
+    $dbHost = getenv('DB_HOST') ?: 'helios-mysql';
     $dbPort = getenv('DB_PORT') ?: 3306;
     $dbName = getenv('DB_NAME') ?: 'helios_db';
     $dbUser = getenv('DB_USER') ?: 'helios_user';

@@ -15,25 +15,115 @@ class User
 
     public function findAll()
     {
-        $stmt = $this->db->prepare("
-            SELECT u.*, c.name as client_name
-            FROM users u
-            LEFT JOIN clients c ON u.assignmentId = c.id
-            WHERE u.status != 'deleted' AND u.archived = 0
-            ORDER BY u.last_name, u.first_name
-        ");
+        // Détecter quelle convention de nommage utilise la base de données
+        $hasUnderscoreColumns = false;
+        $hasArchivedColumn = false;
+        $hasAssignmentColumn = false;
+        $assignmentCol = 'assignment_id';
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'first_name'");
+            $hasUnderscoreColumns = $stmt->rowCount() > 0;
+
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'archived'");
+            $hasArchivedColumn = $stmt->rowCount() > 0;
+
+            // Détecter assignment_id vs assignmentId
+            $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignment_id'");
+            if ($stmt->rowCount() > 0) {
+                $hasAssignmentColumn = true;
+                $assignmentCol = 'assignment_id';
+            } else {
+                $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignmentId'");
+                if ($stmt->rowCount() > 0) {
+                    $hasAssignmentColumn = true;
+                    $assignmentCol = 'assignmentId';
+                }
+            }
+        } catch (Exception $e) {
+            // Ignorer l'erreur
+        }
+
+        $firstNameCol = $hasUnderscoreColumns ? 'first_name' : 'firstname';
+        $lastNameCol = $hasUnderscoreColumns ? 'last_name' : 'lastname';
+
+        $whereClause = "u.status != 'deleted'";
+        if ($hasArchivedColumn) {
+            $whereClause .= " AND u.archived = 0";
+        }
+
+        if ($hasAssignmentColumn) {
+            $stmt = $this->db->prepare("
+                SELECT u.*, c.name as client_name
+                FROM users u
+                LEFT JOIN clients c ON u.$assignmentCol = c.id
+                WHERE $whereClause
+                ORDER BY u.$lastNameCol, u.$firstNameCol
+            ");
+        } else {
+            $stmt = $this->db->prepare("
+                SELECT u.*
+                FROM users u
+                WHERE $whereClause
+                ORDER BY u.$lastNameCol, u.$firstNameCol
+            ");
+        }
+
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function findAllPaginated($offset = 0, $limit = 50, $search = '', $role = '', $client = '', $status = '', $sortBy = '', $sortOrder = '')
     {
-        $conditions = ["u.status != 'deleted'", "u.archived = 0"];
+        // Détecter quelle convention de nommage utilise la base de données
+        $hasUnderscoreColumns = false;
+        $hasArchivedColumn = false;
+        $hasAssignmentColumn = false;
+        $assignmentCol = 'assignment_id';
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'first_name'");
+            $hasUnderscoreColumns = $stmt->rowCount() > 0;
+
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'archived'");
+            $hasArchivedColumn = $stmt->rowCount() > 0;
+
+            // Détecter assignment_id vs assignmentId (tester plusieurs variantes)
+            $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignment_id'");
+            if ($stmt->rowCount() > 0) {
+                $hasAssignmentColumn = true;
+                $assignmentCol = 'assignment_id';
+            } else {
+                $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignmentId'");
+                if ($stmt->rowCount() > 0) {
+                    $hasAssignmentColumn = true;
+                    $assignmentCol = 'assignmentId';
+                } else {
+                    $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignmentid'");
+                    if ($stmt->rowCount() > 0) {
+                        $hasAssignmentColumn = true;
+                        $assignmentCol = 'assignmentid';
+                    }
+                }
+            }
+
+            error_log("Assignment column detected: " . $assignmentCol . " (exists: " . ($hasAssignmentColumn ? 'yes' : 'no') . ")");
+        } catch (Exception $e) {
+            error_log("Error detecting columns: " . $e->getMessage());
+        }
+
+        $firstNameCol = $hasUnderscoreColumns ? 'first_name' : 'firstname';
+        $lastNameCol = $hasUnderscoreColumns ? 'last_name' : 'lastname';
+
+        $conditions = ["u.status != 'deleted'"];
+        if ($hasArchivedColumn) {
+            $conditions[] = "u.archived = 0";
+        }
         $params = [];
 
         // Filtrage par recherche
         if ($search) {
-            $conditions[] = "(u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ?)";
+            $conditions[] = "(u.$firstNameCol LIKE ? OR u.$lastNameCol LIKE ? OR u.email LIKE ?)";
             $searchTerm = "%$search%";
             $params[] = $searchTerm;
             $params[] = $searchTerm;
@@ -46,9 +136,9 @@ class User
             $params[] = $role;
         }
 
-        // Filtrage par client
-        if ($client) {
-            $conditions[] = "u.assignmentId = ?";
+        // Filtrage par client (seulement si la colonne existe)
+        if ($client && $hasAssignmentColumn) {
+            $conditions[] = "u.$assignmentCol = ?";
             $params[] = $client;
         }
 
@@ -67,20 +157,16 @@ class User
         $total = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 
         // Déterminer le tri
-        $orderBy = "u.last_name, u.first_name"; // Tri par défaut
+        $orderBy = "u.$lastNameCol, u.$firstNameCol"; // Tri par défaut
 
         if ($sortBy && in_array(strtolower($sortOrder), ['asc', 'desc'])) {
             $sortOrder = strtoupper($sortOrder);
 
             // Mapper les colonnes du frontend aux colonnes de la DB
             $sortMapping = [
-                'name' => "CONCAT(u.last_name, ' ', u.first_name)",
+                'name' => "CONCAT(u.$lastNameCol, ' ', u.$firstNameCol)",
                 'email' => 'u.email',
                 'role' => 'u.role',
-                'client' => 'c.name',
-                'salary' => 'u.salary',
-                'tjm' => 'u.tjm',
-                'margin' => '(u.tjm * 20 - u.salary)', // Calcul approximatif de la marge
                 'status' => 'u.status'
             ];
 
@@ -88,20 +174,31 @@ class User
                 $orderBy = $sortMapping[$sortBy] . ' ' . $sortOrder;
                 // Ajouter un tri secondaire pour la stabilité
                 if ($sortBy !== 'name') {
-                    $orderBy .= ", u.last_name, u.first_name";
+                    $orderBy .= ", u.$lastNameCol, u.$firstNameCol";
                 }
             }
         }
 
         // Récupérer les utilisateurs paginés
-        $sql = "
-            SELECT u.*, c.name as client_name
-            FROM users u
-            LEFT JOIN clients c ON u.assignmentId = c.id
-            WHERE $whereClause
-            ORDER BY $orderBy
-            LIMIT ? OFFSET ?
-        ";
+        // Ne faire le JOIN avec clients que si la colonne assignment existe
+        if ($hasAssignmentColumn) {
+            $sql = "
+                SELECT u.*, c.name as client_name
+                FROM users u
+                LEFT JOIN clients c ON u.$assignmentCol = c.id
+                WHERE $whereClause
+                ORDER BY $orderBy
+                LIMIT ? OFFSET ?
+            ";
+        } else {
+            $sql = "
+                SELECT u.*
+                FROM users u
+                WHERE $whereClause
+                ORDER BY $orderBy
+                LIMIT ? OFFSET ?
+            ";
+        }
 
         $params[] = $limit;
         $params[] = $offset;
@@ -118,12 +215,41 @@ class User
 
     public function findById($id)
     {
-        $stmt = $this->db->prepare("
-            SELECT u.*, c.name as client_name
-            FROM users u
-            LEFT JOIN clients c ON u.assignmentId = c.id
-            WHERE u.id = ?
-        ");
+        // Détecter si la colonne assignment existe
+        $hasAssignmentColumn = false;
+        $assignmentCol = 'assignment_id';
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignment_id'");
+            if ($stmt->rowCount() > 0) {
+                $hasAssignmentColumn = true;
+                $assignmentCol = 'assignment_id';
+            } else {
+                $stmt = $this->db->query("SHOW COLUMNS FROM users WHERE Field = 'assignmentId'");
+                if ($stmt->rowCount() > 0) {
+                    $hasAssignmentColumn = true;
+                    $assignmentCol = 'assignmentId';
+                }
+            }
+        } catch (Exception $e) {
+            // Ignorer
+        }
+
+        if ($hasAssignmentColumn) {
+            $stmt = $this->db->prepare("
+                SELECT u.*, c.name as client_name
+                FROM users u
+                LEFT JOIN clients c ON u.$assignmentCol = c.id
+                WHERE u.id = ?
+            ");
+        } else {
+            $stmt = $this->db->prepare("
+                SELECT u.*
+                FROM users u
+                WHERE u.id = ?
+            ");
+        }
+
         $stmt->execute([$id]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
@@ -137,31 +263,107 @@ class User
 
     public function create($data)
     {
+        // Support des deux conventions de nommage: first_name/last_name ET firstname/lastname
+        $firstName = $data['first_name'] ?? $data['firstname'] ?? '';
+        $lastName = $data['last_name'] ?? $data['lastname'] ?? '';
+
         // Générer le champ 'name' à partir de first_name et last_name
-        $name = trim(($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
+        $name = trim($firstName . ' ' . $lastName);
 
-        $stmt = $this->db->prepare("
-            INSERT INTO users (first_name, last_name, name, email, password_hash, role, position, tjm, salary, country, contractType, is_staff, assignmentId, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW())
-        ");
+        // Détecter quelle convention de nommage utilise la base de données
+        $hasUnderscoreColumns = false;
+        $hasNameColumn = false;
+        $passwordColumn = 'password'; // Par défaut
 
-        $passwordHash = password_hash($data['password'] ?? 'helios123', PASSWORD_DEFAULT);
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'first_name'");
+            $hasUnderscoreColumns = $stmt->rowCount() > 0;
 
-        $stmt->execute([
-            $data['first_name'],
-            $data['last_name'],
-            $name,
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'name'");
+            $hasNameColumn = $stmt->rowCount() > 0;
+
+            // Détecter si c'est 'password' ou 'password_hash'
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'password_hash'");
+            if ($stmt->rowCount() > 0) {
+                $passwordColumn = 'password_hash';
+            }
+        } catch (\Exception $e) {
+            error_log("Error detecting column names: " . $e->getMessage());
+        }
+
+        // Construire la requête SQL dynamiquement selon les colonnes disponibles
+        $firstNameCol = $hasUnderscoreColumns ? 'first_name' : 'firstname';
+        $lastNameCol = $hasUnderscoreColumns ? 'last_name' : 'lastname';
+
+        // Nettoyer et valider le rôle
+        $role = !empty($data['role']) ? $data['role'] : 'consultant';
+        // S'assurer que le rôle est valide
+        $validRoles = ['admin', 'consultant', 'manager', 'employee', 'user', 'staff', 'accountant'];
+        if (!in_array($role, $validRoles)) {
+            $role = 'consultant';
+        }
+
+        // Colonnes de base
+        $columns = [$firstNameCol, $lastNameCol, 'email', $passwordColumn, 'role'];
+        $values = [
+            $firstName,
+            $lastName,
             $data['email'],
-            $passwordHash,
-            $data['role'] ?? 'consultant',
-            $data['position'] ?? '',
-            $data['tjm'] ?? 0,
-            $data['salary'] ?? 0,
-            $data['country'] ?? 'France',
-            $data['contractType'] ?? 'CDI',
-            $data['is_staff'] ?? 0,
-            $data['assignmentId'] ?? null
-        ]);
+            password_hash($data['password'] ?? 'helios123', PASSWORD_DEFAULT),
+            $role
+        ];
+
+        // Ajouter la colonne 'name' si elle existe
+        if ($hasNameColumn) {
+            $columns[] = 'name';
+            $values[] = $name;
+        }
+
+        // Ajouter les colonnes optionnelles si elles existent
+        $optionalColumns = [
+            'position' => $data['position'] ?? '',
+            'tjm' => $data['tjm'] ?? 0,
+            'salary' => $data['salary'] ?? 0,
+            'country' => $data['country'] ?? 'France',
+            'contractType' => $data['contractType'] ?? 'CDI',
+            'is_staff' => $data['is_staff'] ?? 0,
+            'assignment_id' => $data['assignmentId'] ?? $data['assignment_id'] ?? null
+        ];
+
+        foreach ($optionalColumns as $col => $val) {
+            try {
+                $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE '$col'");
+                if ($stmt->rowCount() > 0) {
+                    $columns[] = $col;
+                    $values[] = $val;
+                }
+            } catch (\Exception $e) {
+                // Ignorer si la colonne n'existe pas
+            }
+        }
+
+        // Ajouter status et created_at
+        $columns[] = 'status';
+        $values[] = 'active';
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'created_at'");
+            if ($stmt->rowCount() > 0) {
+                $columns[] = 'created_at';
+                $values[] = date('Y-m-d H:i:s');
+            }
+        } catch (\Exception $e) {
+            // Ignorer
+        }
+
+        $placeholders = array_fill(0, count($values), '?');
+        $sql = "INSERT INTO users (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $placeholders) . ")";
+
+        error_log("SQL CREATE USER: " . $sql);
+        error_log("VALUES: " . json_encode($values));
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($values);
 
         return $this->db->lastInsertId();
     }
@@ -171,7 +373,7 @@ class User
         $fields = [];
         $values = [];
 
-        $allowedFields = ['first_name', 'last_name', 'email', 'role', 'position', 'tjm', 'salary', 'country', 'contractType', 'is_staff', 'assignmentId', 'status'];
+        $allowedFields = ['first_name', 'last_name', 'email', 'role', 'position', 'tjm', 'salary', 'country', 'contractType', 'is_staff', 'assignmentId', 'assignment_id', 'status'];
 
         foreach ($allowedFields as $field) {
             if (isset($data[$field])) {
@@ -439,17 +641,73 @@ class User
     {
         $stats = [
             'total' => 0,
+            'staff' => 0,
+            'intercontrats' => 0,
+            'masse_salariale' => 0,
+            'marge_globale' => 0,
             'active' => 0,
             'inactive' => 0,
             'by_role' => [],
             'by_country' => []
         ];
 
-        // Total et par status
+        // Total utilisateurs actifs
+        $stmt = $this->db->query("
+            SELECT COUNT(*) as count
+            FROM users
+            WHERE status = 'active' AND archived = 0
+        ");
+        $stats['total'] = $stmt->fetch(PDO::FETCH_ASSOC)['count'];
+
+        // Staff (utilisateurs avec is_staff = 1)
+        $stmt = $this->db->query("
+            SELECT COUNT(*) as count
+            FROM users
+            WHERE status = 'active' AND archived = 0 AND is_staff = 1
+        ");
+        $stats['staff'] = $stmt->fetch(PDO::FETCH_ASSOC)['count'];
+
+        // Intercontrats (utilisateurs sans assignation client, avec salaire > 0)
+        $stmt = $this->db->query("
+            SELECT COUNT(*) as count
+            FROM users
+            WHERE status = 'active' AND archived = 0
+            AND (assignmentId IS NULL OR assignmentId = 0)
+            AND is_staff = 0
+            AND salary > 0
+        ");
+        $stats['intercontrats'] = $stmt->fetch(PDO::FETCH_ASSOC)['count'];
+
+        // Masse salariale (somme des salaires actifs)
+        $stmt = $this->db->query("
+            SELECT COALESCE(SUM(salary), 0) as total
+            FROM users
+            WHERE status = 'active' AND archived = 0 AND salary IS NOT NULL
+        ");
+        $stats['masse_salariale'] = floatval($stmt->fetch(PDO::FETCH_ASSOC)['total']);
+
+        // Marge globale estimée (TJM * 22 jours - salaire brut)
+        // Pour les utilisateurs assignés à un client
+        // Note: La production utilise le salaire brut, pas le coût employeur
+        $stmt = $this->db->query("
+            SELECT COALESCE(SUM((tjm * 22) - salary), 0) as marge
+            FROM users
+            WHERE status = 'active'
+            AND archived = 0
+            AND assignmentId IS NOT NULL
+            AND assignmentId > 0
+            AND tjm IS NOT NULL
+            AND tjm > 0
+            AND salary IS NOT NULL
+            AND salary > 0
+        ");
+        $stats['marge_globale'] = floatval($stmt->fetch(PDO::FETCH_ASSOC)['marge']);
+
+        // Total et par status (pour compatibilité)
         $stmt = $this->db->query("
             SELECT status, COUNT(*) as count
             FROM users
-            WHERE status != 'deleted'
+            WHERE archived = 0
             GROUP BY status
         ");
 
@@ -459,14 +717,13 @@ class User
             } else {
                 $stats['inactive'] += $row['count'];
             }
-            $stats['total'] += $row['count'];
         }
 
         // Par rôle
         $stmt = $this->db->query("
             SELECT role, COUNT(*) as count
             FROM users
-            WHERE status != 'deleted'
+            WHERE archived = 0
             GROUP BY role
         ");
 
@@ -474,16 +731,24 @@ class User
             $stats['by_role'][$row['role']] = $row['count'];
         }
 
-        // Par pays
-        $stmt = $this->db->query("
-            SELECT country, COUNT(*) as count
-            FROM users
-            WHERE status != 'deleted' AND country IS NOT NULL
-            GROUP BY country
-        ");
+        // Par pays (seulement si la colonne existe)
+        try {
+            $checkStmt = $this->db->query("SHOW COLUMNS FROM users LIKE 'country'");
+            if ($checkStmt->rowCount() > 0) {
+                $stmt = $this->db->query("
+                    SELECT country, COUNT(*) as count
+                    FROM users
+                    WHERE archived = 0 AND country IS NOT NULL
+                    GROUP BY country
+                ");
 
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $stats['by_country'][$row['country']] = $row['count'];
+                while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                    $stats['by_country'][$row['country']] = $row['count'];
+                }
+            }
+        } catch (\Exception $e) {
+            // Ignorer si la colonne n'existe pas
+            error_log("Country column not available: " . $e->getMessage());
         }
 
         return $stats;

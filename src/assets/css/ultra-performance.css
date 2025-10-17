@@ -1,0 +1,29 @@
+/* Ultra Performance CSS - Optimisations avancées */
+
+/* Optimisations GPU */
+* {
+    will-change: auto;
+}
+
+/* Optimisation des animations */
+.animate-gpu {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    perspective: 1000px;
+}
+
+/* Réduction des repaints */
+.no-repaint {
+    contain: layout style paint;
+}
+
+/* Optimisation des scrolls */
+.smooth-scroll {
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+}
+
+/* Réduction des re-layouts */
+.fixed-dimensions {
+    contain: size;
+}

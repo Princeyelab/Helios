@@ -4,6 +4,7 @@ namespace Controllers;
 
 use Models\Profile;
 use Helpers\PathHelper;
+use Helpers\SessionHelper;
 use Exception;
 
 class ProfileController {
@@ -17,11 +18,7 @@ class ProfileController {
     // Get current user profile
     public function getProfile() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $profile = $this->profileModel->getProfile($userId);
 
@@ -39,11 +36,7 @@ class ProfileController {
     // Update profile field
     public function updateField() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $field = $_POST['field'] ?? null;
             $value = $_POST['value'] ?? null;
@@ -75,11 +68,7 @@ class ProfileController {
     // Upload profile photo
     public function uploadPhoto() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             if (!isset($_FILES['photo']) || $_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
                 return $this->jsonResponse(['success' => false, 'error' => 'No file uploaded or upload error']);
@@ -135,11 +124,7 @@ class ProfileController {
     // Add skill
     public function addSkill() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $skill = $_POST['skill'] ?? null;
             $level = $_POST['level'] ?? 50;
@@ -165,11 +150,7 @@ class ProfileController {
     // Remove skill
     public function removeSkill() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $skill = $_POST['skill'] ?? null;
 
@@ -193,11 +174,7 @@ class ProfileController {
     // Add language
     public function addLanguage() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $language = $_POST['language'] ?? null;
             $level = $_POST['level'] ?? 'B1';
@@ -223,11 +200,7 @@ class ProfileController {
     // Add certification
     public function addCertification() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $data = [
                 'name' => $_POST['name'] ?? null,
@@ -256,14 +229,35 @@ class ProfileController {
         }
     }
 
+    // Remove certification
+    public function removeCertification() {
+        try {
+            $userId = SessionHelper::getUserId();
+
+            $certificationId = $_POST['certificationId'] ?? null;
+
+            if (!$certificationId) {
+                return $this->jsonResponse(['success' => false, 'error' => 'Certification ID is required']);
+            }
+
+            $result = $this->profileModel->removeCertification($userId, $certificationId);
+
+            if ($result) {
+                $this->sendNotification($userId, 'certification_removed', "Removed certification");
+                return $this->jsonResponse(['success' => true, 'message' => 'Certification removed successfully']);
+            } else {
+                return $this->jsonResponse(['success' => false, 'error' => 'Failed to remove certification']);
+            }
+
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()]);
+        }
+    }
+
     // Upload document
     public function uploadDocument() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             if (!isset($_FILES['document']) || $_FILES['document']['error'] !== UPLOAD_ERR_OK) {
                 return $this->jsonResponse(['success' => false, 'error' => 'No file uploaded or upload error']);
@@ -331,11 +325,7 @@ class ProfileController {
     // View document
     public function viewDocument() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $documentId = $_GET['id'] ?? null;
 
@@ -372,35 +362,29 @@ class ProfileController {
     // Change password
     public function changePassword() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
+            $userId = SessionHelper::getUserId();
 
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            // Les champs sont envoyés différemment depuis le front
+            $currentPassword = $_POST['currentPassword'] ?? $_POST['current_password'] ?? null;
+            $newPassword = $_POST['newPassword'] ?? $_POST['new_password'] ?? null;
 
-            $currentPassword = $_POST['current_password'] ?? null;
-            $newPassword = $_POST['new_password'] ?? null;
-            $confirmPassword = $_POST['confirm_password'] ?? null;
-
-            if (!$currentPassword || !$newPassword || !$confirmPassword) {
-                return $this->jsonResponse(['success' => false, 'error' => 'All fields are required']);
-            }
-
-            if ($newPassword !== $confirmPassword) {
-                return $this->jsonResponse(['success' => false, 'error' => 'New passwords do not match']);
+            if (!$currentPassword || !$newPassword) {
+                return $this->jsonResponse(['success' => false, 'error' => 'Mot de passe actuel et nouveau mot de passe requis']);
             }
 
             if (strlen($newPassword) < 8) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Password must be at least 8 characters']);
+                return $this->jsonResponse(['success' => false, 'error' => 'Le mot de passe doit contenir au moins 8 caractères']);
             }
 
             $result = $this->profileModel->updatePassword($userId, $currentPassword, $newPassword);
 
-            if ($result) {
+            if ($result === true) {
                 $this->sendNotification($userId, 'password_changed', 'Password changed successfully');
-                return $this->jsonResponse(['success' => true, 'message' => 'Password changed successfully']);
+                return $this->jsonResponse(['success' => true, 'message' => 'Mot de passe changé avec succès']);
+            } else if ($result === 'incorrect_password') {
+                return $this->jsonResponse(['success' => false, 'error' => 'Mot de passe actuel incorrect']);
             } else {
-                return $this->jsonResponse(['success' => false, 'error' => 'Failed to change password']);
+                return $this->jsonResponse(['success' => false, 'error' => 'Erreur lors du changement de mot de passe']);
             }
 
         } catch (Exception $e) {
@@ -411,11 +395,7 @@ class ProfileController {
     // Update notification settings
     public function updateNotifications() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $settings = [
                 'email_notifications' => $_POST['email_notifications'] ?? '0',
@@ -440,11 +420,7 @@ class ProfileController {
     // Get notification settings
     public function getNotifications() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $settings = $this->profileModel->getNotificationSettings($userId);
             return $this->jsonResponse(['success' => true, 'data' => $settings]);
@@ -457,11 +433,7 @@ class ProfileController {
     // Export user data
     public function exportData() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $data = $this->profileModel->exportUserData($userId);
 
@@ -484,11 +456,7 @@ class ProfileController {
     // Get skill statistics
     public function getSkillStats() {
         try {
-            $userId = $_SESSION['user_id'] ?? null;
-
-            if (!$userId) {
-                return $this->jsonResponse(['success' => false, 'error' => 'Not authenticated']);
-            }
+            $userId = SessionHelper::getUserId();
 
             $stats = $this->profileModel->getSkillStats($userId);
             return $this->jsonResponse(['success' => true, 'data' => $stats]);

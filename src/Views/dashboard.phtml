@@ -864,23 +864,20 @@ $userName = $_SESSION['user_name'] ?? 'Utilisateur';
             }
         }
 
-        // Animate number changes
+        // Animate number changes using optimized RAF
         function animateValue(id, value, isCurrency = false) {
             const element = document.getElementById(id);
-            const current = parseInt(element.textContent.replace(/[^0-9]/g, '')) || 0;
-            const increment = (value - current) / 20;
-            let step = 0;
+            if (!element || typeof window.HeliosPerformance === 'undefined') {
+                // Fallback
+                element.textContent = isCurrency ? formatCurrency(value) : value;
+                return;
+            }
 
-            const timer = setInterval(() => {
-                step++;
-                const newValue = Math.round(current + increment * step);
-                element.textContent = isCurrency ? formatCurrency(newValue) : newValue;
-
-                if (step >= 20) {
-                    element.textContent = isCurrency ? formatCurrency(value) : value;
-                    clearInterval(timer);
-                }
-            }, 30);
+            window.HeliosPerformance.animateCounter(element, value, {
+                duration: 800,
+                isCurrency: isCurrency,
+                decimals: 0
+            });
         }
 
         // Load top consultants avec calcul des charges par pays
@@ -1244,17 +1241,34 @@ $userName = $_SESSION['user_name'] ?? 'Utilisateur';
                 loadCAChart();
                 loadClientChart();
 
-                // Refresh every 30 seconds
-                setInterval(() => {
-                    loadKPIs();
-                    loadTopConsultants();
-                    loadIntercontrats();
-                }, 30000);
+                // Smart polling - pauses when page is hidden
+                if (typeof window.HeliosPerformance !== 'undefined') {
+                    window.HeliosPerformance.smartPoll(() => {
+                        loadKPIs();
+                        loadTopConsultants();
+                        loadIntercontrats();
+                    }, 30000);
+                } else {
+                    // Fallback
+                    setInterval(() => {
+                        if (!document.hidden) {
+                            loadKPIs();
+                            loadTopConsultants();
+                            loadIntercontrats();
+                        }
+                    }, 30000);
+                }
             } else {
-                // Rafraîchir les KPIs employé toutes les 60 secondes
-                setInterval(() => {
-                    loadKPIs();
-                }, 60000);
+                // Smart polling pour KPIs employé
+                if (typeof window.HeliosPerformance !== 'undefined') {
+                    window.HeliosPerformance.smartPoll(() => {
+                        loadKPIs();
+                    }, 60000);
+                } else {
+                    setInterval(() => {
+                        if (!document.hidden) loadKPIs();
+                    }, 60000);
+                }
             }
         });
     </script>

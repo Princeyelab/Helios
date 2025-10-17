@@ -43,38 +43,71 @@ ob_start();
         color: white;
     }
 
-    /* Animation for cards */
+    /* Animation for cards - GPU accelerated */
     @keyframes fadeInScale {
         from {
             opacity: 0;
-            transform: scale(0.95);
+            transform: translate3d(0, 0, 0) scale3d(0.95, 0.95, 1);
         }
         to {
             opacity: 1;
-            transform: scale(1);
+            transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
         }
     }
 
     .animate-in {
-        animation: fadeInScale 0.6s ease-out forwards;
+        animation: fadeInScale 0.4s ease-out forwards;
+        will-change: transform, opacity;
     }
 
-    /* KPI Cards Styling */
+    /* Remove will-change après animation pour économiser GPU */
+    @keyframes resetWillChange {
+        to {
+            will-change: auto;
+        }
+    }
+
+    .animate-in {
+        animation: fadeInScale 0.4s ease-out forwards, resetWillChange 0s 0.5s forwards;
+    }
+
+    /* KPI Cards Styling - Glassmorphism Production Style */
     .kpi-card {
         background: rgba(255, 255, 255, 0.08);
         backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
         border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 20px;
-        padding: 24px;
+        border-radius: 24px;
+        padding: 1.75rem;
         text-align: center;
-        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         color: white;
+        transform: translate3d(0, 0, 0);
+        contain: layout style paint;
+    }
+
+    .kpi-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, var(--accent, #667eea), var(--accent-alt, #764ba2));
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .kpi-card:hover::before {
+        opacity: 1;
     }
 
     .kpi-card:hover {
-        transform: translateY(-5px);
+        transform: translateY(-8px);
         background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.2);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
     }
 
     .kpi-icon {
@@ -102,20 +135,40 @@ ob_start();
         font-weight: 500;
     }
 
-    /* Chart and Table Cards */
+    /* Chart and Table Cards - Glassmorphism Production Style */
     .chart-card, .table-card {
         background: rgba(255, 255, 255, 0.08);
         backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
         border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 20px;
-        padding: 24px;
-        transition: all 0.3s ease;
+        border-radius: 24px;
+        padding: 2rem;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         color: white;
     }
 
+    .chart-card::before, .table-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #00bfff, #0080ff);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .chart-card:hover::before, .table-card:hover::before {
+        opacity: 1;
+    }
+
     .chart-card:hover, .table-card:hover {
+        transform: translateY(-8px);
         background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.2);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
     }
 
     .chart-header {
@@ -214,7 +267,8 @@ ob_start();
         font-size: 14px;
         font-weight: 500;
         cursor: pointer;
-        transition: all 0.3s ease;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        will-change: background, color;
     }
 
     .filter-pill:hover {
@@ -228,41 +282,71 @@ ob_start();
         border-color: rgba(255, 255, 255, 0.3);
     }
 
-    /* Course Cards */
+    /* Course Cards - Glassmorphism Production Style */
     .course-card {
         background: rgba(255, 255, 255, 0.08);
         backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
         border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 20px;
+        border-radius: 24px;
         padding: 24px;
         height: 100%;
-        transition: all 0.3s ease;
         color: white;
         position: relative;
         overflow: hidden;
+        transform: translate3d(0, 0, 0);
+        backface-visibility: hidden;
+        contain: layout style paint;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .course-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, var(--course-color, #667eea), var(--course-color-end, #764ba2));
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .course-card:hover::before {
+        opacity: 1;
     }
 
     .course-card:hover {
-        transform: translateY(-5px);
+        transform: translateY(-8px);
         background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.2);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
     }
 
     .course-header {
         margin-bottom: 20px;
+        flex-shrink: 0;
+    }
+
+    .course-body {
+        display: flex;
+        flex-direction: column;
+        flex-grow: 1;
     }
 
     .course-icon {
-        width: 50px;
-        height: 50px;
-        border-radius: 12px;
-        background: var(--course-color);
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, var(--course-color, rgba(255, 255, 255, 0.1)), var(--course-color-end, rgba(255, 255, 255, 0.15)));
         display: flex;
         align-items: center;
         justify-content: center;
-        color: white;
-        font-size: 20px;
-        margin-bottom: 16px;
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     }
 
     .course-title {
@@ -314,62 +398,99 @@ ob_start();
         font-weight: 500;
     }
 
+    /* Texte de description avec flex-grow pour pousser les boutons en bas */
+    .course-body > p {
+        flex-grow: 1;
+    }
+
     .course-actions {
         display: flex;
         gap: 12px;
         margin-top: auto;
+        flex-shrink: 0;
     }
 
     .btn-course {
+        flex: 1;
         border: none;
         border-radius: 10px;
-        padding: 10px 16px;
-        font-size: 14px;
+        padding: 10px 12px;
+        font-size: 13px;
         font-weight: 500;
         cursor: pointer;
-        transition: all 0.3s ease;
+        transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background 0.15s ease;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
         text-decoration: none;
+        transform: translateZ(0);
+        white-space: nowrap;
+        min-width: 0;
+        overflow: hidden;
     }
 
     .btn-course-primary {
         background: rgba(255, 255, 255, 0.2);
         color: white;
         border: 1px solid rgba(255, 255, 255, 0.3);
+        font-weight: 500;
     }
 
     .btn-course-primary:hover {
         background: rgba(255, 255, 255, 0.3);
-        transform: scale(1.02);
+        transform: translate3d(0, -2px, 0);
+        border-color: rgba(255, 255, 255, 0.4);
     }
 
     .btn-course-secondary {
-        background: rgba(255, 255, 255, 0.08);
-        color: rgba(255, 255, 255, 0.8);
-        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        font-weight: 500;
     }
 
     .btn-course-secondary:hover {
-        background: rgba(255, 255, 255, 0.15);
-        color: white;
+        background: rgba(255, 255, 255, 0.3);
+        transform: translate3d(0, -2px, 0);
+        border-color: rgba(255, 255, 255, 0.4);
     }
 
-    /* Platform Cards */
+    /* Platform Cards - Glassmorphism Production Style */
     .platform-card {
         background: rgba(255, 255, 255, 0.08);
         backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
         border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 16px;
-        transition: all 0.3s ease;
+        border-radius: 20px;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         color: white;
+        transform: translate3d(0, 0, 0);
+        contain: layout style paint;
+    }
+
+    .platform-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #4facfe, #00f2fe);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .platform-card:hover::before {
+        opacity: 1;
     }
 
     .platform-card:hover {
+        transform: translateY(-8px);
         background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.2);
-        transform: translateY(-3px);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
     }
 
     .platform-icon {
@@ -475,20 +596,95 @@ ob_start();
         color: white;
     }
 
-    /* Button Styling */
+    /* OPTIMISATION: Classe hidden pour filtrage performant */
+    .course-card.hidden {
+        display: none !important;
+    }
+
+    /* OPTIMISATION: Grid container performance */
+    .row {
+        contain: layout;
+    }
+
+    /* OPTIMISATION: Smooth scroll */
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* OPTIMISATIONS ULTRA - ZÉRO SACCADES */
+
+    /* Force GPU layers pour tous les éléments interactifs */
+    .course-card,
+    .kpi-card,
+    .platform-card,
+    .chart-card,
+    .btn-course,
+    .btn,
+    .formation-card {
+        -webkit-transform: translate3d(0, 0, 0);
+        transform: translate3d(0, 0, 0);
+        -webkit-backface-visibility: hidden;
+        backface-visibility: hidden;
+        -webkit-perspective: 1000px;
+        perspective: 1000px;
+    }
+
+    /* Optimiser rendering texte */
+    * {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeSpeed;
+    }
+
+    /* Isolation des contextes de rendering */
+    .row > [class*="col-"] {
+        contain: layout style;
+    }
+
+    /* Smooth scrolling optimisé */
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* OPTIMISATION: Désactiver hover sur tactile pour performance */
+    @media (hover: none) {
+        .course-card:hover,
+        .kpi-card:hover,
+        .btn-course:hover {
+            transform: none !important;
+            background: inherit !important;
+        }
+    }
+
+    /* Button Styling - Optimisé */
+    .btn-outline-primary,
+    .btn,
+    .btn-course {
+        transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background 0.15s ease;
+    }
+
     .btn-outline-primary {
         background: rgba(255, 255, 255, 0.08);
         border: 1px solid rgba(255, 255, 255, 0.2);
         color: white;
         border-radius: 8px;
         padding: 6px 12px;
-        transition: all 0.3s ease;
     }
 
     .btn-outline-primary:hover {
         background: rgba(255, 255, 255, 0.15);
         border-color: rgba(255, 255, 255, 0.3);
         color: white;
+        transform: translate3d(0, -1px, 0);
     }
 
     /* Text Colors */
@@ -509,6 +705,277 @@ ob_start();
         color: inherit;
     }
 
+    /* Modal Styles - Glassmorphism */
+    .search-modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(8px);
+        z-index: 9998;
+        display: none;
+        animation: fadeIn 0.3s ease-out;
+    }
+
+    .search-modal-overlay.show {
+        display: block;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .search-modal {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 90%;
+        max-width: 1400px;
+        max-height: 85vh;
+        background: linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(40, 51, 69, 0.95));
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 24px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        z-index: 9999;
+        display: none;
+        overflow: hidden;
+        animation: slideIn 0.3s ease-out;
+    }
+
+    .search-modal.show {
+        display: flex;
+        flex-direction: column;
+    }
+
+    @keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translate(-50%, -45%);
+        }
+        to {
+            opacity: 1;
+            transform: translate(-50%, -50%);
+        }
+    }
+
+    .search-modal-header {
+        padding: 24px 32px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-shrink: 0;
+    }
+
+    .search-modal-title {
+        font-size: 22px;
+        font-weight: 600;
+        color: white;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .search-modal-close {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-size: 18px;
+    }
+
+    .search-modal-close:hover {
+        background: rgba(255, 255, 255, 0.2);
+        transform: rotate(90deg);
+    }
+
+    .search-modal-body {
+        padding: 32px;
+        overflow-y: auto;
+        flex-grow: 1;
+    }
+
+    .search-modal-body::-webkit-scrollbar {
+        width: 8px;
+    }
+
+    .search-modal-body::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 10px;
+    }
+
+    .search-modal-body::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 10px;
+    }
+
+    .search-modal-body::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.3);
+    }
+
+    .platform-section {
+        margin-bottom: 40px;
+    }
+
+    .platform-section:last-child {
+        margin-bottom: 0;
+    }
+
+    .platform-section-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 20px;
+        padding-bottom: 12px;
+        border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .platform-section-icon {
+        width: 50px;
+        height: 50px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        color: white;
+        flex-shrink: 0;
+    }
+
+    .platform-section-info h4 {
+        font-size: 18px;
+        font-weight: 600;
+        color: white;
+        margin: 0 0 4px 0;
+    }
+
+    .platform-section-info p {
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.7);
+        margin: 0;
+    }
+
+    .search-modal-loading {
+        text-align: center;
+        padding: 60px 20px;
+    }
+
+    .search-modal-loading .spinner-border {
+        width: 3rem;
+        height: 3rem;
+        border-width: 4px;
+    }
+
+    .search-modal-empty {
+        text-align: center;
+        padding: 60px 20px;
+        color: rgba(255, 255, 255, 0.7);
+    }
+
+    .search-modal-empty i {
+        font-size: 48px;
+        margin-bottom: 16px;
+        opacity: 0.5;
+    }
+
+    /* Result Card in Modal */
+    .modal-result-card {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 20px;
+        margin-bottom: 16px;
+        transition: all 0.3s ease;
+        cursor: pointer;
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+    }
+
+    .modal-result-card:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.2);
+        transform: translateX(4px);
+    }
+
+    .modal-result-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        color: white;
+        flex-shrink: 0;
+    }
+
+    .modal-result-content {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .modal-result-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: white;
+        margin: 0 0 8px 0;
+        line-height: 1.4;
+    }
+
+    .modal-result-description {
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.7);
+        margin: 0 0 12px 0;
+        line-height: 1.5;
+    }
+
+    .modal-result-meta {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .modal-result-badge {
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .modal-result-arrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+        transition: all 0.3s ease;
+        flex-shrink: 0;
+        align-self: center;
+    }
+
+    .modal-result-card:hover .modal-result-arrow {
+        background: rgba(255, 255, 255, 0.2);
+        transform: translateX(4px);
+    }
+
     /* Responsive adjustments */
     @media (max-width: 768px) {
         .course-meta {
@@ -519,12 +986,45 @@ ob_start();
             gap: 8px;
         }
 
+        /* Garder les boutons alignés horizontalement sur mobile */
         .course-actions {
-            flex-direction: column;
+            flex-direction: row;
+            gap: 8px;
         }
 
         .btn-course {
             justify-content: center;
+            width: auto;
+        }
+
+        .btn-course-primary,
+        .btn-course-secondary {
+            flex: 1;
+        }
+
+        .search-modal {
+            width: 95%;
+            max-height: 90vh;
+        }
+
+        .search-modal-header {
+            padding: 20px;
+        }
+
+        .search-modal-body {
+            padding: 20px;
+        }
+
+        .search-modal-title {
+            font-size: 18px;
+        }
+
+        .modal-result-card {
+            flex-direction: column;
+        }
+
+        .modal-result-arrow {
+            align-self: flex-start;
         }
     }
 </style>
@@ -575,8 +1075,8 @@ ob_start();
 <div class="chart-card mb-4">
     <div class="search-container">
         <i class="bi bi-search search-icon"></i>
-        <input type="text" class="search-input" id="formationSearchInput" placeholder="Rechercher une formation..." onkeypress="handleSearchKeyPress(event)">
-        <button class="btn btn-sm btn-primary-glass" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);" onclick="searchExternalFormations()">
+        <input type="text" class="search-input" id="formationSearchInput" placeholder="Rechercher une formation locale ou en ligne (Coursera, Udemy, LinkedIn...)..." onkeypress="handleSearchKeyPress(event)" autocomplete="off">
+        <button class="btn btn-sm btn-primary-glass" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);" onclick="searchExternalFormations()" title="Rechercher sur Coursera, Udemy, LinkedIn Learning et OpenClassrooms">
             <i class="bi bi-box-arrow-up-right"></i> Rechercher en ligne
         </button>
     </div>
@@ -589,6 +1089,26 @@ ob_start();
         <button class="filter-pill" onclick="filterCourses('mobile')">Mobile</button>
         <button class="filter-pill" onclick="filterCourses('security')">Cybersécurité</button>
         <button class="filter-pill" onclick="filterCourses('agile')">Agile & Management</button>
+    </div>
+</div>
+
+<!-- External Search Results Container -->
+<div id="externalSearchResults" style="display: none;"></div>
+
+<!-- Search Modal -->
+<div class="search-modal-overlay" id="searchModalOverlay" onclick="closeSearchModal()"></div>
+<div class="search-modal" id="searchModal">
+    <div class="search-modal-header">
+        <h3 class="search-modal-title">
+            <i class="bi bi-search"></i>
+            <span id="searchModalTitleText">Résultats de recherche</span>
+        </h3>
+        <button class="search-modal-close" onclick="closeSearchModal()">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+    <div class="search-modal-body" id="searchModalBody">
+        <!-- Content will be dynamically inserted here -->
     </div>
 </div>
 
@@ -1168,6 +1688,9 @@ ob_start();
 <?php
 require_once __DIR__ . '/../helpers.php';
 $pageScripts = <<<'JS'
+    // Configuration
+    const BASE_URL = '';
+
     // Filter courses
     function filterCourses(category) {
         // Update active pill
@@ -1180,51 +1703,306 @@ $pageScripts = <<<'JS'
         console.log('Filtering courses by:', category);
     }
 
-    // Search functionality
-    // Local search functionality
+    // Search functionality - OPTIMISÉ avec throttling
+    let filterTimeout = null;
     document.querySelector('.search-input')?.addEventListener('input', function(e) {
         const searchTerm = e.target.value.toLowerCase();
-        filterLocalFormations(searchTerm);
+
+        // OPTIMISATION: Throttling pour éviter trop de filtrage
+        if (filterTimeout) {
+            clearTimeout(filterTimeout);
+        }
+
+        filterTimeout = setTimeout(() => {
+            filterLocalFormations(searchTerm);
+        }, 150);
     });
 
-    // Filter local formations based on search term
+    // Filter local formations based on search term - OPTIMISÉ
     function filterLocalFormations(searchTerm) {
         const cards = document.querySelectorAll('.course-card');
-        cards.forEach(card => {
-            const title = card.querySelector('.course-title')?.textContent.toLowerCase() || '';
-            const description = card.querySelector('.course-description')?.textContent.toLowerCase() || '';
-            const category = card.querySelector('.course-level')?.textContent.toLowerCase() || '';
 
-            if (title.includes(searchTerm) || description.includes(searchTerm) || category.includes(searchTerm)) {
-                card.style.display = '';
-            } else {
-                card.style.display = 'none';
-            }
+        // OPTIMISATION: Utiliser requestAnimationFrame pour smooth rendering
+        requestAnimationFrame(() => {
+            cards.forEach(card => {
+                const title = card.querySelector('.course-title')?.textContent.toLowerCase() || '';
+                const description = card.querySelector('.course-description')?.textContent.toLowerCase() || '';
+                const category = card.querySelector('.course-level')?.textContent.toLowerCase() || '';
+
+                // OPTIMISATION: Utiliser classList au lieu de style.display
+                if (title.includes(searchTerm) || description.includes(searchTerm) || category.includes(searchTerm)) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
         });
     }
 
-    // Search external formations
+    // Platform configurations
+    const PLATFORMS = {
+        coursera: {
+            name: 'Coursera',
+            icon: 'bi-mortarboard-fill',
+            color: 'linear-gradient(135deg, #0056D2, #0072E5)',
+            description: 'Cours universitaires et certifications professionnelles'
+        },
+        udemy: {
+            name: 'Udemy Business',
+            icon: 'bi-play-circle-fill',
+            color: 'linear-gradient(135deg, #A240FF, #8B1FFF)',
+            description: '+25 000 cours techniques'
+        },
+        linkedin: {
+            name: 'LinkedIn Learning',
+            icon: 'bi-linkedin',
+            color: 'linear-gradient(135deg, #0A66C2, #084E96)',
+            description: 'Formations professionnelles'
+        },
+        openclassrooms: {
+            name: 'OpenClassrooms',
+            icon: 'bi-book',
+            color: 'linear-gradient(135deg, #7451EB, #5E3CC4)',
+            description: 'Parcours diplômants en français'
+        },
+        pluralsight: {
+            name: 'Pluralsight',
+            icon: 'bi-code-slash',
+            color: 'linear-gradient(135deg, #F23877, #E91E63)',
+            description: 'Expertise technique avancée'
+        }
+    };
+
+    // Search external formations - Opens modal
     async function searchExternalFormations() {
         const searchTerm = document.getElementById('formationSearchInput').value.trim();
-        if (searchTerm) {
-            // Open multiple platforms in new tabs for comprehensive search
-            const platforms = [
-                `https://www.coursera.org/search?query=${encodeURIComponent(searchTerm)}`,
-                `https://www.udemy.com/courses/search/?q=${encodeURIComponent(searchTerm)}`,
-                `https://www.linkedin.com/learning/search?keywords=${encodeURIComponent(searchTerm)}`
-            ];
-
-            // Ask user which platform they prefer
-            const platformChoice = await GlassNotification.showConfirm('Voulez-vous rechercher sur Coursera?', 'Coursera', 'Udemy');
-
-            if (platformChoice) {
-                window.open(platforms[0], '_blank');
-            } else {
-                window.open(platforms[1], '_blank');
-            }
-        } else {
+        if (!searchTerm) {
             GlassNotification.showAlert('Veuillez entrer un terme de recherche');
+            return;
         }
+
+        // Open modal and show loading
+        openSearchModal(searchTerm);
+        showModalLoading();
+
+        try {
+            // Call API to search external formations
+            const response = await fetch(`${BASE_URL}/api/formation/search-external?query=${encodeURIComponent(searchTerm)}&platform=all`);
+            const data = await response.json();
+
+            if (data.success) {
+                displayModalResults(data.data, searchTerm);
+            } else {
+                showModalError(data.error || 'Erreur lors de la recherche');
+            }
+        } catch (error) {
+            console.error('Erreur recherche externe:', error);
+            showModalError('Une erreur est survenue lors de la recherche');
+        }
+    }
+
+    // Open search modal
+    function openSearchModal(searchTerm) {
+        const modal = document.getElementById('searchModal');
+        const overlay = document.getElementById('searchModalOverlay');
+        const titleText = document.getElementById('searchModalTitleText');
+
+        titleText.textContent = `Résultats pour "${searchTerm}"`;
+
+        modal.classList.add('show');
+        overlay.classList.add('show');
+        document.body.style.overflow = 'hidden';
+    }
+
+    // Close search modal
+    function closeSearchModal() {
+        const modal = document.getElementById('searchModal');
+        const overlay = document.getElementById('searchModalOverlay');
+
+        modal.classList.remove('show');
+        overlay.classList.remove('show');
+        document.body.style.overflow = '';
+    }
+
+    // Show loading in modal
+    function showModalLoading() {
+        const modalBody = document.getElementById('searchModalBody');
+        modalBody.innerHTML = `
+            <div class="search-modal-loading">
+                <div class="spinner-border text-light" role="status">
+                    <span class="visually-hidden">Recherche en cours...</span>
+                </div>
+                <p class="mt-3 text-white">Recherche sur les plateformes partenaires...</p>
+            </div>
+        `;
+    }
+
+    // Show error in modal
+    function showModalError(message) {
+        const modalBody = document.getElementById('searchModalBody');
+        modalBody.innerHTML = `
+            <div class="search-modal-empty">
+                <i class="bi bi-exclamation-triangle"></i>
+                <p>${message}</p>
+            </div>
+        `;
+    }
+
+    // Display results in modal grouped by platform
+    function displayModalResults(data, searchTerm) {
+        const modalBody = document.getElementById('searchModalBody');
+
+        if (!data.results || data.total_count === 0) {
+            modalBody.innerHTML = `
+                <div class="search-modal-empty">
+                    <i class="bi bi-search"></i>
+                    <h4>Aucun résultat trouvé</h4>
+                    <p>Essayez avec d'autres mots-clés</p>
+                </div>
+            `;
+            return;
+        }
+
+        let html = '';
+
+        // Loop through each platform and display results
+        for (const [platformKey, results] of Object.entries(data.results)) {
+            if (results && results.length > 0) {
+                const platform = PLATFORMS[platformKey] || {
+                    name: platformKey,
+                    icon: 'bi-globe',
+                    color: 'linear-gradient(135deg, #667eea, #764ba2)',
+                    description: 'Plateforme de formation'
+                };
+
+                html += `
+                    <div class="platform-section">
+                        <div class="platform-section-header">
+                            <div class="platform-section-icon" style="background: ${platform.color};">
+                                <i class="${platform.icon}"></i>
+                            </div>
+                            <div class="platform-section-info">
+                                <h4>${platform.name}</h4>
+                                <p>${platform.description} - ${results.length} résultat(s)</p>
+                            </div>
+                        </div>
+                        <div class="platform-results">
+                `;
+
+                results.forEach(result => {
+                    html += `
+                        <div class="modal-result-card" onclick="window.open('${result.url}', '_blank')">
+                            <div class="modal-result-icon" style="background: ${platform.color};">
+                                <i class="${result.icon || platform.icon}"></i>
+                            </div>
+                            <div class="modal-result-content">
+                                <h5 class="modal-result-title">${result.title}</h5>
+                                <p class="modal-result-description">${result.description}</p>
+                                <div class="modal-result-meta">
+                                    ${result.level ? `<span class="modal-result-badge"><i class="bi bi-bar-chart"></i> ${result.level}</span>` : ''}
+                                    ${result.duration ? `<span class="modal-result-badge"><i class="bi bi-clock"></i> ${result.duration}</span>` : ''}
+                                    ${result.language ? `<span class="modal-result-badge"><i class="bi bi-translate"></i> ${result.language}</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="modal-result-arrow">
+                                <i class="bi bi-arrow-right"></i>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                html += `
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        modalBody.innerHTML = html;
+    }
+
+    // Close modal on Escape key
+    document.addEventListener('keydown', function(event) {
+        if (event.key === 'Escape') {
+            closeSearchModal();
+        }
+    });
+
+    // Display external search results
+    function displayExternalResults(data) {
+        const resultsContainer = document.getElementById('externalSearchResults');
+
+        if (!data.results || data.total_count === 0) {
+            resultsContainer.innerHTML = `
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle me-2"></i>
+                    Aucun résultat trouvé
+                </div>
+            `;
+            return;
+        }
+
+        let html = `
+            <div class="chart-card mb-4">
+                <div class="chart-header">
+                    <div>
+                        <h5 class="chart-title">
+                            <i class="bi bi-search me-2"></i>
+                            Résultats de recherche pour "${data.query}"
+                        </h5>
+                        <p class="chart-subtitle">${data.total_count} résultat(s) trouvé(s)</p>
+                    </div>
+                    <div class="chart-actions">
+                        <button class="chart-action-btn" onclick="closeExternalResults()" title="Fermer">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="row">
+        `;
+
+        // Display results from each platform
+        for (const [platform, results] of Object.entries(data.results)) {
+            if (results && results.length > 0) {
+                results.forEach(result => {
+                    html += `
+                        <div class="col-lg-4 col-md-6 mb-4">
+                            <div class="course-card" style="--course-color: ${result.color};">
+                                <div class="course-header">
+                                    <div class="course-icon" style="background: ${result.color};">
+                                        <i class="${result.icon}"></i>
+                                    </div>
+                                    <h5 class="course-title">${result.title}</h5>
+                                    <p class="course-provider">${result.provider}</p>
+                                </div>
+                                <div class="course-body">
+                                    <p class="text-muted small mb-3">${result.description}</p>
+                                    <div class="course-actions">
+                                        <button class="btn-course btn-course-primary" onclick="window.open('${result.url}', '_blank')">
+                                            <i class="bi bi-box-arrow-up-right"></i> Voir les résultats
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        html += `
+                </div>
+            </div>
+        `;
+
+        resultsContainer.innerHTML = html;
+    }
+
+    // Close external results
+    function closeExternalResults() {
+        const resultsContainer = document.getElementById('externalSearchResults');
+        resultsContainer.style.display = 'none';
+        resultsContainer.innerHTML = '';
     }
 
     // Handle Enter key press
@@ -1252,6 +2030,9 @@ $pageScripts = <<<'JS'
         tooltipTriggerList.map(function (tooltipTriggerEl) {
             return new bootstrap.Tooltip(tooltipTriggerEl);
         });
+
+        // Scroll optimisé avec RAF throttle (ultra-performance.js)
+        // Plus besoin de désactiver les transitions - GPU acceleration gère tout
     });
 
     // Animate stats on scroll

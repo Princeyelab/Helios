@@ -23,6 +23,13 @@
     <!-- App.js with GlassNotification class -->
     <script src="<?php echo asset_url('js/app.js'); ?>"></script>
 
+    <!-- Ultra Performance Optimizations -->
+    <link href="<?php echo asset_url('css/ultra-performance.css'); ?>" rel="stylesheet">
+    <script src="<?php echo asset_url('js/ultra-performance.js'); ?>"></script>
+
+    <!-- Users Table Column Alignment Fix -->
+    <link href="<?php echo asset_url('css/users-table-alignment.css'); ?>" rel="stylesheet">
+
     <style>
         /* Body background with sidebar gradient */
         body {
@@ -117,6 +124,9 @@
             animation: float 20s infinite ease-in-out;
             pointer-events: none;
             z-index: -1;
+            will-change: transform;
+            transform: translateZ(0);
+            backface-visibility: hidden;
         }
 
         .shape-1 {
@@ -142,25 +152,41 @@
 
         @keyframes float {
             0%, 100% {
-                transform: translateY(0) rotate(0deg);
+                transform: translate3d(0, 0, 0) rotate(0deg);
             }
             50% {
-                transform: translateY(-50px) rotate(180deg);
+                transform: translate3d(0, -50px, 0) rotate(180deg);
+            }
+        }
+
+        /* Désactiver animations sur préférence utilisateur */
+        @media (prefers-reduced-motion: reduce) {
+            .floating-shape {
+                animation: none;
             }
         }
 
         /* Page Header avec le même design que les KPIs */
         .page-header-glassmorphism {
             background: rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 24px;
             padding: 1.75rem;
             margin-bottom: 1.5rem;
             position: relative;
             overflow: hidden;
-            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Désactiver blur sur mobile pour performance */
+        @media (max-width: 768px) {
+            .page-header-glassmorphism {
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                background: rgba(255, 255, 255, 0.12);
+            }
         }
 
         .page-header-glassmorphism::before {
@@ -357,7 +383,8 @@
     <div id="toastContainer" style="position: fixed; top: 20px; right: 20px; z-index: 9999;"></div>
 
     <!-- Bootstrap JS -->
-    <script src="<?= asset_url('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+    <!-- Utilisation du CDN Bootstrap pour les composants JavaScript (tooltips, modals, etc.) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
 
     <!-- Core JavaScript Functions -->
     <script>
@@ -404,24 +431,27 @@
             }, 3000);
         }
 
-        // Animated counter
+        // Animated counter - Optimisé avec requestAnimationFrame
         function animateValue(elementId, start, end, duration, prefix = '', suffix = '') {
             const element = document.getElementById(elementId);
             if (!element) return;
 
+            const startTime = performance.now();
             const range = end - start;
-            const increment = range / (duration / 16);
-            let current = start;
 
-            const timer = setInterval(() => {
-                current += increment;
-                if ((increment > 0 && current >= end) || (increment < 0 && current <= end)) {
-                    element.textContent = prefix + Math.round(end).toLocaleString() + suffix;
-                    clearInterval(timer);
-                } else {
-                    element.textContent = prefix + Math.round(current).toLocaleString() + suffix;
+            function update(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const current = start + (range * progress);
+
+                element.textContent = prefix + Math.round(current).toLocaleString() + suffix;
+
+                if (progress < 1) {
+                    requestAnimationFrame(update);
                 }
-            }, 16);
+            }
+
+            requestAnimationFrame(update);
         }
 
         // Show skeleton loader

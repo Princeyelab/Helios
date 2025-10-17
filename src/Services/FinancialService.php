@@ -6,7 +6,7 @@ use PDO;
 
 class FinancialService {
 
-    const CHARGES_FRANCE = 0.42; // 42% charges patronales France
+    const CHARGES_FRANCE = 0.134; // 13.4% charges patronales France
     const CHARGES_SUISSE_AVS = 0.0530; // AVS/AI/APG Suisse
     const CHARGES_SUISSE_AC = 0.0110; // AC Suisse
     const CHARGES_SUISSE_LPP = 0.0780; // LPP Suisse (moyenne)
@@ -203,13 +203,13 @@ class FinancialService {
             $result = $stmt->fetch(PDO::FETCH_ASSOC);
             $tjmMoyen = round($result['tjm_moyen'] ?? 450);
 
-            // Taux d'occupation
+            // Taux d'occupation - calculé uniquement sur les consultants avec CRAs
             $stmt = $db->prepare("
                 SELECT
                     COUNT(DISTINCT u.id) as total_consultants,
                     SUM(CASE WHEN c.type = 1 THEN 1 ELSE 0 END) as jours_travailles
                 FROM users u
-                LEFT JOIN cras c ON u.id = c.userId AND c.period = :period
+                INNER JOIN cras c ON u.id = c.userId AND c.period = :period
                 WHERE u.status = 'active'
                 AND u.role IN ('consultant', 'employee', 'user')
             ");

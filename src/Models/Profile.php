@@ -9,22 +9,22 @@ class Profile {
     private $pdo;
 
     public function __construct() {
-        global $pdo;
-        $this->pdo = $pdo;
+        // Utiliser la fonction getDB() définie dans database.php
+        require_once __DIR__ . '/../config/database.php';
+        $this->pdo = getDB();
+
+        if (!$this->pdo) {
+            throw new Exception("Impossible de se connecter à la base de données");
+        }
     }
 
     // Get complete profile information
     public function getProfile($userId) {
         try {
-            // Get user basic info
+            // Get user basic info - Simplifier la requête pour éviter les erreurs
             $stmt = $this->pdo->prepare("
-                SELECT u.*,
-                       c.name as client_name,
-                       m.first_name as manager_first_name,
-                       m.last_name as manager_last_name
+                SELECT u.*
                 FROM users u
-                LEFT JOIN clients c ON u.assignmentId = c.id
-                LEFT JOIN users m ON u.manager_id = m.id
                 WHERE u.id = ?
             ");
             $stmt->execute([$userId]);
@@ -82,18 +82,19 @@ class Profile {
             $stmt->execute([$userId]);
             $profile['activities'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            // Get current project info
-            $stmt = $this->pdo->prepare("
-                SELECT p.*, c.name as client_name
-                FROM projects p
-                LEFT JOIN clients c ON p.client_id = c.id
-                WHERE p.id IN (
-                    SELECT project_id FROM project_assignments
-                    WHERE user_id = ? AND end_date IS NULL
-                )
-            ");
-            $stmt->execute([$userId]);
-            $profile['current_project'] = $stmt->fetch(PDO::FETCH_ASSOC);
+            // Get current project info - Commenté car les tables peuvent ne pas exister
+            // $stmt = $this->pdo->prepare("
+            //     SELECT p.*, c.name as client_name
+            //     FROM projects p
+            //     LEFT JOIN clients c ON p.client_id = c.id
+            //     WHERE p.id IN (
+            //         SELECT project_id FROM project_assignments
+            //         WHERE user_id = ? AND end_date IS NULL
+            //     )
+            // ");
+            // $stmt->execute([$userId]);
+            // $profile['current_project'] = $stmt->fetch(PDO::FETCH_ASSOC);
+            $profile['current_project'] = null; // Temporairement
 
             return $profile;
 
@@ -109,7 +110,8 @@ class Profile {
             $allowedFields = [
                 'first_name', 'last_name', 'email', 'phone', 'position',
                 'department', 'city', 'country', 'bio', 'linkedin', 'github',
-                'emergency_contact', 'emergency_phone'
+                'emergency_contact', 'emergency_phone', 'tjm', 'hire_date', 'salary',
+                'contract_type', 'status'
             ];
 
             if (!in_array($field, $allowedFields)) {
@@ -235,6 +237,27 @@ class Profile {
 
         } catch (Exception $e) {
             error_log("Error adding certification: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    // Remove certification
+    public function removeCertification($userId, $certificationId) {
+        try {
+            $stmt = $this->pdo->prepare("
+                DELETE FROM user_certifications
+                WHERE user_id = ? AND id = ?
+            ");
+            $result = $stmt->execute([$userId, $certificationId]);
+
+            if ($result) {
+                $this->logActivity($userId, 'certification_removed', "Removed certification ID: $certificationId");
+            }
+
+            return $result;
+
+        } catch (Exception $e) {
+            error_log("Error removing certification: " . $e->getMessage());
             return false;
         }
     }

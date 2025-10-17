@@ -109,6 +109,9 @@ class DocumentsController
         $type = $_POST['type'] ?? 'other';
         $userId = $_POST['userId'] ?? $_SESSION['user_id'];
 
+        // Si une catégorie est spécifiée dans les données du formulaire, l'utiliser
+        $category = $_POST['category'] ?? null;
+
         // Vérifications
         if ($file['size'] > 26214400) { // 25MB
             return ['success' => false, 'message' => 'Fichier trop volumineux (max 25MB)'];
@@ -126,7 +129,10 @@ class DocumentsController
             if ($analysis['confidence'] > 0.6) {
                 $type = $analysis['type'];
                 $originalName = $analysis['original_name'];
-                $category = $analysis['category'];
+                // Si la catégorie n'était pas déjà définie, utiliser celle détectée
+                if (!$category) {
+                    $category = $analysis['category'];
+                }
 
                 // Vérifier les doublons
                 $checksum = md5_file($file['tmp_name']);
@@ -149,14 +155,19 @@ class DocumentsController
                 }
             } else {
                 // Utiliser les valeurs par défaut si détection peu fiable
-                $originalName = $this->getDescriptiveName($type);
-                $category = null;
+                // Si pas de catégorie définie depuis le formulaire, la déduire du type
+                if (!$category) {
+                    $category = $this->getCategoryFromType($type);
+                }
+                $originalName = $this->getDescriptiveName($category ?? $type);
             }
         } catch (Exception $e) {
             error_log("Erreur détection: " . $e->getMessage());
             // Continuer avec la méthode classique si la détection échoue
-            $originalName = $this->getDescriptiveName($type);
-            $category = null;
+            if (!$category) {
+                $category = $this->getCategoryFromType($type);
+            }
+            $originalName = $this->getDescriptiveName($category ?? $type);
         }
 
         // Créer le dossier si nécessaire (avec l'ID utilisateur)
@@ -601,6 +612,93 @@ class DocumentsController
     }
 
     /**
+     * Récupérer les documents par type pour le profil
+     */
+    public function getDocumentsByType()
+    {
+        $userId = $_SESSION['user_id'] ?? 0;
+        $type = $_GET['type'] ?? 'all';
+
+        try {
+            // Mapper les types du profil vers les types de la BDD
+            $typeMapping = [
+                'cv' => 'cv',
+                'contract' => 'contract',
+                'certificate' => 'certificate',
+                'payslip' => 'payslip'
+            ];
+
+            $documentType = $typeMapping[$type] ?? $type;
+
+            // Requête pour récupérer les documents de ce type
+            $stmt = $this->db->prepare("
+                SELECT id, original_name as document_name, filename, type as document_type,
+                       uploaded_at, file_size, mime_type
+                FROM documents
+                WHERE user_id = ? AND (type = ? OR category = ?)
+                ORDER BY uploaded_at DESC
+            ");
+
+            $stmt->execute([$userId, $documentType, $documentType]);
+            $documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            return [
+                'success' => true,
+                'documents' => $documents
+            ];
+
+        } catch (\Exception $e) {
+            error_log("Erreur getDocumentsByType: " . $e->getMessage());
+            return [
+                'success' => false,
+                'error' => 'Erreur lors de la récupération des documents',
+                'documents' => []
+            ];
+        }
+    }
+
+    /**
+     * Télécharger un document depuis le profil
+     */
+    public function downloadDocument()
+    {
+        $id = $_GET['id'] ?? 0;
+
+        // Utiliser la méthode viewDocument existante qui gère déjà le téléchargement
+        return $this->viewDocument();
+    }
+
+    /**
+     * Uploader un document depuis le profil
+     */
+    public function uploadProfileDocument()
+    {
+        if (!isset($_FILES['document'])) {
+            return ['success' => false, 'error' => 'Aucun fichier envoyé'];
+        }
+
+        // Mapper le fichier vers le format attendu par uploadDocument
+        $_FILES['file'] = $_FILES['document'];
+
+        // Récupérer le type depuis le formulaire
+        $type = $_POST['type'] ?? 'other';
+
+        // Mapper les types du profil
+        $typeMapping = [
+            'cv' => 'cv',
+            'contract' => 'contract',
+            'certificate' => 'diploma',
+            'other' => 'other'
+        ];
+
+        $_POST['type'] = $typeMapping[$type] ?? 'other';
+        $_POST['category'] = $_POST['type'];
+
+        // Utiliser la méthode existante
+        return $this->uploadDocument();
+    }
+
+    /**
      * Obtenir le nombre de notifications
      */
     /**
@@ -629,16 +727,38 @@ class DocumentsController
     }
 
     /**
+     * Obtenir la catégorie basée sur le type
+     */
+    private function getCategoryFromType($type) {
+        $mapping = [
+            'administrative' => 'identity',
+            'certificate' => 'diploma',
+            'contract' => 'contract',
+            'other' => 'other'
+        ];
+
+        return $mapping[$type] ?? $type;
+    }
+
+    /**
      * Obtenir un nom descriptif basé sur le type de document
      */
     private function getDescriptiveName($documentType) {
         $names = [
             'CNI' => 'Carte d\'identité',
+            'identity' => 'Carte d\'identité',
             'VITALE' => 'Carte vitale',
+            'social' => 'Carte vitale',
             'RIB' => 'RIB',
+            'bank' => 'RIB',
             'DIPLOME' => 'Diplôme',
+            'diploma' => 'Diplôme',
             'CONTRAT' => 'Contrat de travail',
-            'DOC' => 'Document'
+            'contract' => 'Contrat de travail',
+            'DOC' => 'Document',
+            'other' => 'Document',
+            'administrative' => 'Document administratif',
+            'certificate' => 'Certificat'
         ];
 
         return $names[$documentType] ?? 'Document';

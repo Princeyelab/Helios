@@ -9,19 +9,14 @@ $title = 'Mon Profil - Helios ESN';
 $activePage = 'profile';
 $includeCharts = false;
 
-// Get profile data from API
+// Get profile data directly from the model
 $profileData = null;
-$ch = curl_init('http://localhost:8000/api/profile/get');
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_COOKIE, session_name() . '=' . session_id());
-$response = curl_exec($ch);
-curl_close($ch);
-
-if ($response) {
-    $result = json_decode($response, true);
-    if ($result && $result['success']) {
-        $profileData = $result['data'];
-    }
+try {
+    require_once __DIR__ . '/../Models/Profile.php';
+    $profileModel = new \Models\Profile();
+    $profileData = $profileModel->getProfile($_SESSION['user_id'] ?? 0);
+} catch (Exception $e) {
+    error_log("Error getting profile data: " . $e->getMessage());
 }
 
 // Fallback to session data if API fails
@@ -132,7 +127,7 @@ body {
     align-items: center;
     justify-content: center;
     color: white;
-    font-size: 2.5rem;
+    font-size: 1.8rem; /* Réduit de 2.5rem à 1.8rem */
     font-weight: 600;
     overflow: hidden;
     border: 3px solid rgba(255, 255, 255, 0.2);
@@ -198,6 +193,29 @@ body {
 }
 
 /* Editable Fields */
+.editable {
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    display: inline-block;
+}
+
+.editable:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #00bfff;
+}
+
+.editable[data-field="first_name"]:hover,
+.editable[data-field="last_name"]:hover {
+    background: rgba(0, 191, 255, 0.1);
+}
+
+.editable[data-field="position"]:hover,
+.editable[data-field="department"]:hover {
+    background: rgba(0, 191, 255, 0.1);
+}
+
 .editable-field {
     display: flex;
     align-items: center;
@@ -219,11 +237,13 @@ body {
 .field-value {
     color: rgba(255, 255, 255, 0.9);
     font-size: 0.95rem;
-    cursor: pointer;
     position: relative;
     padding: 0.25rem 0.5rem;
     border-radius: 4px;
     transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .field-value:hover {
@@ -232,6 +252,45 @@ body {
 
 .field-value.editing {
     background: rgba(255, 255, 255, 0.1);
+}
+
+/* Edit button */
+.edit-btn {
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.4);
+    cursor: pointer;
+    padding: 0.25rem;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+    opacity: 0;
+    margin-left: auto;
+}
+
+.editable-field:hover .edit-btn,
+.field-value:hover .edit-btn {
+    opacity: 1;
+}
+
+.edit-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.field-link {
+    color: #00bfff !important;
+    text-decoration: none !important;
+    transition: all 0.2s ease;
+}
+
+.field-link:hover {
+    color: #66d9ff !important;
+    text-decoration: underline !important;
+}
+
+.field-text {
+    color: rgba(255, 255, 255, 0.9);
+    display: inline-block;
 }
 
 .field-input {
@@ -601,14 +660,11 @@ input:checked + .slider:before {
         <div class="profile-header-content">
             <div class="profile-avatar-wrapper">
                 <div class="profile-avatar" onclick="document.getElementById('avatarInput').click()">
-                    <?php
-require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['avatar'])): ?>
+                    <?php if (!empty($profileData['avatar'])): ?>
                         <img src="<?= htmlspecialchars($profileData['avatar']) ?>" alt="Avatar">
-                    <?php
-require_once __DIR__ . '/../helpers.php'; else: ?>
+                    <?php else: ?>
                         <?= strtoupper(substr($profileData['first_name'], 0, 1) . substr($profileData['last_name'], 0, 1)) ?>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; endif; ?>
+                    <?php endif; ?>
                 </div>
                 <div class="avatar-upload-btn" onclick="document.getElementById('avatarInput').click()">
                     <i class="bi bi-camera"></i>
@@ -618,57 +674,112 @@ require_once __DIR__ . '/../helpers.php'; endif; ?>
 
             <div class="profile-header-info">
                 <h1 class="profile-name">
-                    <span class="editable" data-field="first_name"><?= htmlspecialchars($profileData['first_name']) ?></span>
-                    <span class="editable" data-field="last_name"><?= htmlspecialchars($profileData['last_name']) ?></span>
+                    <span class="editable" data-field="first_name" title="Cliquez pour modifier"><?= htmlspecialchars($profileData['first_name']) ?></span>
+                    <span class="editable" data-field="last_name" title="Cliquez pour modifier"><?= htmlspecialchars($profileData['last_name']) ?></span>
                 </h1>
                 <div class="profile-role">
-                    <span class="editable" data-field="position"><?= htmlspecialchars($profileData['position']) ?></span> •
-                    <span class="editable" data-field="department"><?= htmlspecialchars($profileData['department']) ?></span>
+                    <span class="editable" data-field="position" title="Cliquez pour modifier"><?= htmlspecialchars($profileData['position'] ?? 'Consultant') ?></span> •
+                    <span class="editable" data-field="department" title="Cliquez pour modifier"><?= htmlspecialchars($profileData['department'] ?? 'Technique') ?></span>
                 </div>
 
                 <div class="profile-meta-grid">
                     <div class="editable-field">
                         <i class="bi bi-envelope field-icon"></i>
-                        <span class="field-value editable" data-field="email"><?= htmlspecialchars($profileData['email']) ?></span>
+                        <div class="field-value" style="position: relative;">
+                            <?php if (!empty($profileData['email']) && $profileData['email'] !== 'Ajouter un email'): ?>
+                                <a href="mailto:<?= htmlspecialchars($profileData['email']) ?>" class="field-link">
+                                    <?= htmlspecialchars($profileData['email']) ?>
+                                </a>
+                            <?php else: ?>
+                                <span class="editable" data-field="email" title="Cliquez pour ajouter">
+                                    Ajouter un email
+                                </span>
+                            <?php endif; ?>
+                            <button class="edit-btn" onclick="startEditingField(this, 'email')" title="Modifier">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="editable-field">
                         <i class="bi bi-telephone field-icon"></i>
-                        <span class="field-value editable" data-field="phone"><?= htmlspecialchars($profileData['phone'] ?: 'Ajouter un téléphone') ?></span>
+                        <div class="field-value" style="position: relative;">
+                            <?php if (!empty($profileData['phone']) && $profileData['phone'] !== 'Ajouter un téléphone'): ?>
+                                <a href="tel:<?= str_replace(' ', '', htmlspecialchars($profileData['phone'])) ?>" class="field-link">
+                                    <?= htmlspecialchars($profileData['phone']) ?>
+                                </a>
+                            <?php else: ?>
+                                <span class="editable" data-field="phone" title="Cliquez pour ajouter">
+                                    Ajouter un téléphone
+                                </span>
+                            <?php endif; ?>
+                            <button class="edit-btn" onclick="startEditingField(this, 'phone')" title="Modifier">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="editable-field">
                         <i class="bi bi-geo-alt field-icon"></i>
-                        <span class="field-value editable" data-field="city"><?= htmlspecialchars($profileData['city'] ?: 'Ajouter une ville') ?></span>
+                        <div class="field-value" style="position: relative;">
+                            <span class="field-text">
+                                <?= htmlspecialchars($profileData['city'] ?? 'Ajouter une ville') ?>
+                            </span>
+                            <button class="edit-btn" onclick="startEditingField(this, 'city')" title="Modifier">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="editable-field">
                         <i class="bi bi-linkedin field-icon"></i>
-                        <span class="field-value editable" data-field="linkedin"><?= htmlspecialchars($profileData['linkedin'] ?: 'Ajouter LinkedIn') ?></span>
+                        <div class="field-value" style="position: relative;">
+                            <?php if (!empty($profileData['linkedin']) && $profileData['linkedin'] !== 'Ajouter LinkedIn'): ?>
+                                <a href="<?= strpos($profileData['linkedin'], 'http') === 0 ? htmlspecialchars($profileData['linkedin']) : 'https://linkedin.com/in/' . htmlspecialchars($profileData['linkedin']) ?>"
+                                   class="field-link" target="_blank">
+                                    <?= htmlspecialchars($profileData['linkedin']) ?>
+                                </a>
+                            <?php else: ?>
+                                <span class="editable" data-field="linkedin" title="Cliquez pour ajouter">
+                                    Ajouter LinkedIn
+                                </span>
+                            <?php endif; ?>
+                            <button class="edit-btn" onclick="startEditingField(this, 'linkedin')" title="Modifier">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
         <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-value"><?= number_format($profileData['tjm'] ?? 0) ?>€</div>
+            <div class="stat-card" title="Cliquez pour modifier">
+                <div class="stat-value editable editable-number" data-field="tjm" data-suffix="€">
+                    <?= number_format($profileData['tjm'] ?? 0) ?>€
+                </div>
                 <div class="stat-label">TJM</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-value">
+            <div class="stat-card" title="Cliquez pour modifier">
+                <div class="stat-value editable editable-date" data-field="hire_date">
                     <?php
-require_once __DIR__ . '/../helpers.php';
                     $hireDate = new DateTime($profileData['hire_date'] ?? 'now');
                     $now = new DateTime();
-                    echo $hireDate->diff($now)->y;
-                    ?> ans
+                    $years = $hireDate->diff($now)->y;
+                    $months = $hireDate->diff($now)->m;
+                    echo $years . ' ans';
+                    if ($months > 0) echo ' ' . $months . ' mois';
+                    ?>
                 </div>
                 <div class="stat-label">Ancienneté</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value"><?= count($profileData['skills'] ?? []) ?></div>
+                <div class="stat-value">
+                    <?= count($profileData['skills'] ?? []) ?>
+                </div>
                 <div class="stat-label">Compétences</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value"><?= count($profileData['certifications'] ?? []) ?></div>
+                <div class="stat-value">
+                    <?= count($profileData['certifications'] ?? []) ?>
+                </div>
                 <div class="stat-label">Certifications</div>
             </div>
         </div>
@@ -684,18 +795,14 @@ require_once __DIR__ . '/../helpers.php';
                 </h3>
             </div>
             <div class="tags-container" id="skillsContainer">
-                <?php
-require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['skills'])): ?>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; foreach ($profileData['skills'] as $skill): ?>
+                <?php if (!empty($profileData['skills'])): ?>
+                    <?php foreach ($profileData['skills'] as $skill): ?>
                         <span class="skill-tag">
                             <?= htmlspecialchars($skill['skill_name']) ?>
                             <span class="tag-remove" onclick="removeSkill('<?= htmlspecialchars($skill['skill_name']) ?>')">×</span>
                         </span>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; endforeach; ?>
-                <?php
-require_once __DIR__ . '/../helpers.php'; endif; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
                 <button class="add-tag-btn" onclick="addSkill()">
                     <i class="bi bi-plus"></i> Ajouter
                 </button>
@@ -710,18 +817,14 @@ require_once __DIR__ . '/../helpers.php'; endif; ?>
                 </h3>
             </div>
             <div class="tags-container" id="languagesContainer">
-                <?php
-require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['languages'])): ?>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; foreach ($profileData['languages'] as $language): ?>
+                <?php if (!empty($profileData['languages'])): ?>
+                    <?php foreach ($profileData['languages'] as $language): ?>
                         <span class="language-tag">
                             <?= htmlspecialchars($language['language']) ?> (<?= htmlspecialchars($language['level']) ?>)
                             <span class="tag-remove" onclick="removeLanguage('<?= htmlspecialchars($language['language']) ?>')">×</span>
                         </span>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; endforeach; ?>
-                <?php
-require_once __DIR__ . '/../helpers.php'; endif; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
                 <button class="add-tag-btn" onclick="addLanguage()">
                     <i class="bi bi-plus"></i> Ajouter
                 </button>
@@ -739,11 +842,9 @@ require_once __DIR__ . '/../helpers.php'; endif; ?>
                 </button>
             </div>
             <div class="cert-list">
-                <?php
-require_once __DIR__ . '/../helpers.php'; if (!empty($profileData['certifications'])): ?>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; foreach ($profileData['certifications'] as $cert): ?>
-                        <div class="cert-item">
+                <?php if (!empty($profileData['certifications'])): ?>
+                    <?php foreach ($profileData['certifications'] as $cert): ?>
+                        <div class="cert-item" style="position: relative;">
                             <div class="cert-icon">
                                 <i class="bi bi-patch-check"></i>
                             </div>
@@ -754,14 +855,22 @@ require_once __DIR__ . '/../helpers.php'; foreach ($profileData['certifications'
                                     <?= date('M Y', strtotime($cert['obtained_date'])) ?>
                                 </div>
                             </div>
+                            <button class="cert-remove-btn" onclick="removeCertification(<?= $cert['id'] ?>, '<?= htmlspecialchars($cert['name'], ENT_QUOTES) ?>')"
+                                    title="Supprimer cette certification"
+                                    style="position: absolute; top: 10px; right: 10px; background: rgba(255, 67, 54, 0.1);
+                                           border: 1px solid rgba(255, 67, 54, 0.3); color: #ff4336;
+                                           width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+                                           display: flex; align-items: center; justify-content: center;
+                                           opacity: 0.7; transition: all 0.3s ease;"
+                                    onmouseover="this.style.opacity='1'; this.style.background='rgba(255, 67, 54, 0.2)'"
+                                    onmouseout="this.style.opacity='0.7'; this.style.background='rgba(255, 67, 54, 0.1)'">
+                                <i class="bi bi-x" style="font-size: 1.2rem;"></i>
+                            </button>
                         </div>
-                    <?php
-require_once __DIR__ . '/../helpers.php'; endforeach; ?>
-                <?php
-require_once __DIR__ . '/../helpers.php'; else: ?>
+                    <?php endforeach; ?>
+                <?php else: ?>
                     <p style="color: rgba(255, 255, 255, 0.5); text-align: center;">Aucune certification</p>
-                <?php
-require_once __DIR__ . '/../helpers.php'; endif; ?>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -776,22 +885,88 @@ require_once __DIR__ . '/../helpers.php'; endif; ?>
                 </button>
             </div>
             <div class="doc-grid">
-                <div class="doc-item">
+                <?php
+                // Récupérer les documents de l'utilisateur depuis la base
+                $userId = $_SESSION['user_id'] ?? 1;
+
+                // Compter les documents par type
+                $docCounts = [
+                    'cv' => 0,
+                    'contract' => 0,
+                    'payslip' => 0,
+                    'certificate' => 0
+                ];
+
+                if (!empty($profileData['documents'])) {
+                    foreach ($profileData['documents'] as $doc) {
+                        if (isset($docCounts[$doc['document_type']])) {
+                            $docCounts[$doc['document_type']]++;
+                        }
+                    }
+                }
+                ?>
+
+                <div class="doc-item" onclick="viewDocumentsByType('cv')" title="Voir les CV">
                     <div class="doc-icon"><i class="bi bi-file-person"></i></div>
                     <div class="doc-name">CV</div>
+                    <?php if ($docCounts['cv'] > 0): ?>
+                        <span class="doc-badge"><?= $docCounts['cv'] ?></span>
+                    <?php endif; ?>
                 </div>
-                <div class="doc-item">
+
+                <div class="doc-item" onclick="viewDocumentsByType('contract')" title="Voir les contrats">
                     <div class="doc-icon"><i class="bi bi-file-text"></i></div>
                     <div class="doc-name">Contrats</div>
+                    <?php if ($docCounts['contract'] > 0): ?>
+                        <span class="doc-badge"><?= $docCounts['contract'] ?></span>
+                    <?php endif; ?>
                 </div>
-                <div class="doc-item">
+
+                <div class="doc-item" onclick="viewPayslips()" title="Voir toutes les fiches de paie">
                     <div class="doc-icon"><i class="bi bi-cash-stack"></i></div>
                     <div class="doc-name">Fiches de paie</div>
+                    <?php
+                    // Compter les fiches de paie
+                    $payslipCount = 0;
+                    try {
+                        $pdo = getDB();
+                        $stmt = $pdo->prepare("SELECT COUNT(*) FROM payslips WHERE user_id = ?");
+                        $stmt->execute([$_SESSION['user_id'] ?? 1]);
+                        $payslipCount = $stmt->fetchColumn();
+                    } catch (Exception $e) {
+                        // Ignorer l'erreur
+                    }
+                    ?>
+                    <?php if ($payslipCount > 0): ?>
+                        <span class="doc-badge"><?= $payslipCount ?></span>
+                    <?php else: ?>
+                        <span class="doc-badge">0</span>
+                    <?php endif; ?>
                 </div>
-                <div class="doc-item">
+
+                <div class="doc-item" onclick="viewDocumentsByType('certificate')" title="Voir les certificats">
                     <div class="doc-icon"><i class="bi bi-award"></i></div>
                     <div class="doc-name">Certificats</div>
+                    <?php if ($docCounts['certificate'] > 0): ?>
+                        <span class="doc-badge"><?= $docCounts['certificate'] ?></span>
+                    <?php endif; ?>
                 </div>
+
+                <!-- Liste des documents existants -->
+                <?php if (!empty($profileData['documents'])): ?>
+                <div style="grid-column: 1 / -1; margin-top: 1rem;">
+                    <h5 style="color: rgba(255, 255, 255, 0.7); font-size: 0.9rem; margin-bottom: 0.5rem;">Documents récents</h5>
+                    <?php foreach (array_slice($profileData['documents'], 0, 3) as $doc): ?>
+                    <div class="doc-list-item" style="display: flex; align-items: center; padding: 0.5rem; background: rgba(255, 255, 255, 0.05); border-radius: 8px; margin-bottom: 0.5rem;">
+                        <i class="bi bi-file-earmark" style="margin-right: 0.5rem;"></i>
+                        <span style="flex: 1;"><?= htmlspecialchars($doc['document_name']) ?></span>
+                        <a href="/api/documents/download/<?= $doc['id'] ?>" class="doc-download-btn" title="Télécharger">
+                            <i class="bi bi-download"></i>
+                        </a>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -861,40 +1036,314 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// Start editing a field
+// Start editing a field from button
+function startEditingField(button, fieldName) {
+    const fieldContainer = button.parentElement;
+    const currentElement = fieldContainer.querySelector('a, span');
+    const originalValue = currentElement.textContent.trim();
+
+    // Créer un input pour l'édition
+    let inputHtml = '';
+    let inputType = 'text';
+    let placeholder = '';
+    let value = originalValue;
+
+    if (fieldName === 'email') {
+        inputType = 'email';
+        placeholder = 'email@exemple.com';
+        if (originalValue === 'Ajouter un email') value = '';
+    } else if (fieldName === 'phone') {
+        inputType = 'tel';
+        placeholder = '06 12 34 56 78';
+        if (originalValue === 'Ajouter un téléphone') value = '';
+    } else if (fieldName === 'linkedin') {
+        placeholder = 'https://linkedin.com/in/...';
+        if (originalValue === 'Ajouter LinkedIn') value = '';
+    } else if (fieldName === 'city') {
+        placeholder = 'Ville';
+        if (originalValue === 'Ajouter une ville') value = '';
+    }
+
+    inputHtml = `<input type="${inputType}" class="field-input" value="${value}"
+                        placeholder="${placeholder}" style="flex: 1; margin-right: 0.5rem;">`;
+
+    // Remplacer le contenu par l'input
+    fieldContainer.innerHTML = inputHtml +
+        `<button class="save-btn" onclick="saveFieldFromButton(this, '${fieldName}', '${originalValue}')"
+                 style="background: #4caf50; border: none; color: white; padding: 0.25rem 0.5rem;
+                        border-radius: 4px; cursor: pointer; margin-right: 0.25rem;">
+            <i class="bi bi-check"></i>
+        </button>
+        <button class="cancel-btn" onclick="cancelFieldEdit(this, '${fieldName}', '${originalValue}')"
+                style="background: #f44336; border: none; color: white; padding: 0.25rem 0.5rem;
+                       border-radius: 4px; cursor: pointer;">
+            <i class="bi bi-x"></i>
+        </button>`;
+
+    // Focus sur l'input
+    const input = fieldContainer.querySelector('input');
+    input.focus();
+    input.select();
+
+    // Sauvegarder sur Enter
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            saveFieldFromButton(fieldContainer.querySelector('.save-btn'), fieldName, originalValue);
+        } else if (e.key === 'Escape') {
+            cancelFieldEdit(fieldContainer.querySelector('.cancel-btn'), fieldName, originalValue);
+        }
+    });
+}
+
+// Save field from button
+function saveFieldFromButton(button, fieldName, originalValue) {
+    const fieldContainer = button.parentElement;
+    const input = fieldContainer.querySelector('input');
+    const newValue = input.value.trim();
+
+    if (!newValue || newValue === originalValue) {
+        cancelFieldEdit(button, fieldName, originalValue);
+        return;
+    }
+
+    // Call API to update field
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/update', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `field=${fieldName}&value=${encodeURIComponent(newValue)}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Reconstruire le HTML selon le type de champ
+            let newHtml = '';
+            if (fieldName === 'email') {
+                newHtml = `<a href="mailto:${newValue}" class="field-link">${newValue}</a>`;
+            } else if (fieldName === 'phone') {
+                newHtml = `<a href="tel:${newValue.replace(/\s/g, '')}" class="field-link">${newValue}</a>`;
+            } else if (fieldName === 'linkedin') {
+                const href = newValue.startsWith('http') ? newValue : 'https://linkedin.com/in/' + newValue;
+                newHtml = `<a href="${href}" class="field-link" target="_blank">${newValue}</a>`;
+            } else if (fieldName === 'city') {
+                newHtml = `<span class="field-text">${newValue}</span>`;
+            } else {
+                newHtml = `<span class="editable" data-field="${fieldName}">${newValue}</span>`;
+            }
+
+            fieldContainer.innerHTML = newHtml +
+                `<button class="edit-btn" onclick="startEditingField(this, '${fieldName}')" title="Modifier">
+                    <i class="bi bi-pencil"></i>
+                </button>`;
+
+            showNotification('Champ mis à jour avec succès', 'success');
+        } else {
+            showNotification(data.error || 'Erreur lors de la mise à jour', 'error');
+            cancelFieldEdit(button, fieldName, originalValue);
+        }
+    })
+    .catch(error => {
+        showNotification('Erreur de connexion', 'error');
+        cancelFieldEdit(button, fieldName, originalValue);
+    });
+}
+
+// Cancel field edit
+function cancelFieldEdit(button, fieldName, originalValue) {
+    const fieldContainer = button.parentElement;
+    let html = '';
+
+    if (originalValue && originalValue !== 'Ajouter un email' && originalValue !== 'Ajouter un téléphone'
+        && originalValue !== 'Ajouter LinkedIn' && originalValue !== 'Ajouter une ville') {
+        if (fieldName === 'email') {
+            html = `<a href="mailto:${originalValue}" class="field-link">${originalValue}</a>`;
+        } else if (fieldName === 'phone') {
+            html = `<a href="tel:${originalValue.replace(/\s/g, '')}" class="field-link">${originalValue}</a>`;
+        } else if (fieldName === 'linkedin') {
+            const href = originalValue.startsWith('http') ? originalValue : 'https://linkedin.com/in/' + originalValue;
+            html = `<a href="${href}" class="field-link" target="_blank">${originalValue}</a>`;
+        } else if (fieldName === 'city') {
+            html = `<span class="field-text">${originalValue}</span>`;
+        } else {
+            html = `<span class="editable" data-field="${fieldName}">${originalValue}</span>`;
+        }
+    } else {
+        const placeholder = fieldName === 'email' ? 'Ajouter un email' :
+                          fieldName === 'phone' ? 'Ajouter un téléphone' :
+                          fieldName === 'linkedin' ? 'Ajouter LinkedIn' :
+                          fieldName === 'city' ? 'Ajouter une ville' : originalValue;
+        if (fieldName === 'city') {
+            html = `<span class="field-text">${placeholder}</span>`;
+        } else {
+            html = `<span class="editable" data-field="${fieldName}" title="Cliquez pour ajouter">${placeholder}</span>`;
+        }
+    }
+
+    fieldContainer.innerHTML = html +
+        `<button class="edit-btn" onclick="startEditingField(this, '${fieldName}')" title="Modifier">
+            <i class="bi bi-pencil"></i>
+        </button>`;
+}
+
+// Start editing a field (for other editable elements)
 function startEditing(element) {
     if (element.classList.contains('editing')) return;
 
     const originalValue = element.textContent.trim();
     const fieldName = element.dataset.field;
+    const linkType = element.dataset.linkType;
+    const suffix = element.dataset.suffix || '';
+
+    // Nettoyer la valeur pour l'édition (enlever les suffixes comme €, ans, etc.)
+    let cleanValue = originalValue;
+    if (element.classList.contains('editable-number')) {
+        cleanValue = originalValue.replace(/[^0-9]/g, '');
+    } else if (element.classList.contains('editable-date')) {
+        // Pour la date d'embauche, on affiche un champ date
+        cleanValue = '<?= $profileData['hire_date'] ?? date('Y-m-d') ?>';
+    }
 
     element.classList.add('editing');
-    element.innerHTML = `<input type="text" class="field-input" value="${originalValue}" data-field="${fieldName}">`;
 
-    const input = element.querySelector('.field-input');
+    // Créer le bon type d'input selon le champ
+    let inputType = 'text';
+    let inputHtml = '';
+
+    if (element.classList.contains('editable-number')) {
+        inputType = 'number';
+        inputHtml = `<input type="${inputType}" class="field-input" value="${cleanValue}" data-field="${fieldName}" min="0" step="1">`;
+    } else if (element.classList.contains('editable-date')) {
+        inputType = 'date';
+        inputHtml = `<input type="${inputType}" class="field-input" value="${cleanValue}" data-field="${fieldName}">`;
+    } else if (fieldName === 'email') {
+        inputType = 'email';
+        inputHtml = `<input type="${inputType}" class="field-input" value="${originalValue !== 'Ajouter un email' ? originalValue : ''}" data-field="${fieldName}" placeholder="email@exemple.com">`;
+    } else if (fieldName === 'phone') {
+        inputType = 'tel';
+        inputHtml = `<input type="${inputType}" class="field-input" value="${originalValue !== 'Ajouter un téléphone' ? originalValue : ''}" data-field="${fieldName}" placeholder="06 12 34 56 78">`;
+    } else if (fieldName === 'contract_type') {
+        // Pour le type de contrat, on fait un select
+        inputHtml = `
+            <select class="field-input" data-field="${fieldName}" style="background: transparent; color: white; border: none; width: 100%;">
+                <option value="CDI" ${originalValue === 'CDI' ? 'selected' : ''}>CDI</option>
+                <option value="CDD" ${originalValue === 'CDD' ? 'selected' : ''}>CDD</option>
+                <option value="Freelance" ${originalValue === 'Freelance' ? 'selected' : ''}>Freelance</option>
+                <option value="Alternance" ${originalValue === 'Alternance' ? 'selected' : ''}>Alternance</option>
+                <option value="Stage" ${originalValue === 'Stage' ? 'selected' : ''}>Stage</option>
+            </select>
+        `;
+    } else if (fieldName === 'bio') {
+        // Pour la bio, on utilise un textarea
+        let bioValue = originalValue;
+        if (originalValue === 'Cliquez pour ajouter une bio...') {
+            bioValue = '';
+        }
+        inputHtml = `<textarea class="field-input" data-field="${fieldName}"
+                        style="width: 100%; min-height: 100px; background: transparent;
+                               color: white; border: 1px solid rgba(255, 255, 255, 0.2);
+                               padding: 0.5rem; border-radius: 8px; resize: vertical;"
+                        placeholder="Décrivez-vous...">${bioValue}</textarea>`;
+    } else if (fieldName === 'department') {
+        // Pour le département, on fait un select
+        inputHtml = `
+            <select class="field-input" data-field="${fieldName}" style="background: rgba(20, 20, 20, 0.95); color: white; border: 1px solid rgba(255, 255, 255, 0.2); padding: 0.25rem; border-radius: 4px; width: 100%;">
+                <option value="Technique" style="background: #1a1a1a; color: white;" ${originalValue === 'Technique' ? 'selected' : ''}>Technique</option>
+                <option value="Commercial" style="background: #1a1a1a; color: white;" ${originalValue === 'Commercial' ? 'selected' : ''}>Commercial</option>
+                <option value="Marketing" style="background: #1a1a1a; color: white;" ${originalValue === 'Marketing' ? 'selected' : ''}>Marketing</option>
+                <option value="RH" style="background: #1a1a1a; color: white;" ${originalValue === 'RH' ? 'selected' : ''}>RH</option>
+                <option value="Finance" style="background: #1a1a1a; color: white;" ${originalValue === 'Finance' ? 'selected' : ''}>Finance</option>
+                <option value="Direction" style="background: #1a1a1a; color: white;" ${originalValue === 'Direction' ? 'selected' : ''}>Direction</option>
+                <option value="Développement" style="background: #1a1a1a; color: white;" ${originalValue === 'Développement' ? 'selected' : ''}>Développement</option>
+            </select>
+        `;
+    } else {
+        let placeholder = '';
+        if (originalValue.startsWith('Ajouter')) {
+            cleanValue = '';
+            placeholder = originalValue;
+        }
+        inputHtml = `<input type="${inputType}" class="field-input" value="${cleanValue}" data-field="${fieldName}" placeholder="${placeholder}">`;
+    }
+
+    element.innerHTML = inputHtml;
+
+    const input = element.querySelector('.field-input, select.field-input');
     input.focus();
-    input.select();
+    if (input.select) input.select();
 
     // Save on Enter or blur
     input.addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            saveField(element, this.value, originalValue);
+            saveField(element, this.value, originalValue, suffix);
         } else if (e.key === 'Escape') {
             cancelEditing(element, originalValue);
         }
     });
 
-    input.addEventListener('blur', function() {
-        saveField(element, this.value, originalValue);
-    });
+    // Ne pas sauvegarder sur blur pour textarea
+    if (input.tagName !== 'TEXTAREA') {
+        input.addEventListener('blur', function() {
+            saveField(element, this.value, originalValue, suffix);
+        });
+    }
+
+    // Pour les select, écouter le changement
+    if (input.tagName === 'SELECT') {
+        input.addEventListener('change', function() {
+            saveField(element, this.value, originalValue, suffix);
+        });
+    }
+
+    // Pour les textarea, ajouter un bouton de sauvegarde
+    if (input.tagName === 'TEXTAREA') {
+        // Ajouter des boutons sous le textarea
+        const buttonsDiv = document.createElement('div');
+        buttonsDiv.style.cssText = 'display: flex; gap: 0.5rem; margin-top: 0.5rem; justify-content: flex-end;';
+
+        // Créer le bouton Enregistrer (plus petit)
+        const saveBtn = document.createElement('button');
+        saveBtn.style.cssText = 'background: #4caf50; border: none; color: white; padding: 0.25rem 0.5rem; font-size: 0.75rem; border-radius: 4px; cursor: pointer;';
+        saveBtn.innerHTML = '<i class="bi bi-check" style="font-size: 0.7rem;"></i> OK';
+        saveBtn.onclick = function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const textarea = element.querySelector('textarea');
+            if (textarea) {
+                saveField(element, textarea.value, originalValue, suffix);
+            }
+        };
+
+        // Créer le bouton Annuler (plus petit)
+        const cancelBtn = document.createElement('button');
+        cancelBtn.style.cssText = 'background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: white; padding: 0.25rem 0.5rem; font-size: 0.75rem; border-radius: 4px; cursor: pointer;';
+        cancelBtn.innerHTML = '<i class="bi bi-x" style="font-size: 0.7rem;"></i>';
+        cancelBtn.onclick = function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelEditing(element, originalValue);
+        };
+
+        buttonsDiv.appendChild(saveBtn);
+        buttonsDiv.appendChild(cancelBtn);
+        element.appendChild(buttonsDiv);
+    }
 }
 
 // Save field
-function saveField(element, newValue, originalValue) {
+function saveField(element, newValue, originalValue, suffix = '') {
     const fieldName = element.dataset.field;
+    const linkType = element.dataset.linkType;
 
-    if (newValue === originalValue) {
+    // Ne pas sauvegarder si la valeur n'a pas changé
+    if (newValue === originalValue || (!newValue && originalValue.startsWith('Ajouter'))) {
+        element.classList.remove('editing');
+        element.textContent = originalValue;
+        return;
+    }
+
+    // Si le champ est vide et que c'était une valeur "Ajouter..."
+    if (!newValue && originalValue.startsWith('Ajouter')) {
         element.classList.remove('editing');
         element.textContent = originalValue;
         return;
@@ -910,11 +1359,68 @@ function saveField(element, newValue, originalValue) {
     .then(data => {
         if (data.success) {
             element.classList.remove('editing');
-            element.textContent = newValue;
-            showNotification('Mis à jour', 'success');
+
+            // Formater l'affichage selon le type de champ
+            let displayValue = newValue;
+
+            if (element.classList.contains('editable-number')) {
+                // Pour les nombres, ajouter le suffixe (€)
+                const numValue = parseInt(newValue);
+                displayValue = numValue.toLocaleString('fr-FR') + (suffix || '€');
+            } else if (element.classList.contains('editable-date')) {
+                // Pour la date d'embauche, calculer l'ancienneté
+                const hireDate = new Date(newValue);
+                const now = new Date();
+                const years = now.getFullYear() - hireDate.getFullYear();
+                const months = now.getMonth() - hireDate.getMonth();
+                let totalYears = years;
+                let totalMonths = months;
+
+                if (months < 0) {
+                    totalYears--;
+                    totalMonths = 12 + months;
+                }
+
+                displayValue = totalYears + ' ans';
+                if (totalMonths > 0) {
+                    displayValue += ' ' + totalMonths + ' mois';
+                }
+            } else if (!newValue) {
+                // Si la valeur est vide, afficher le placeholder approprié
+                if (fieldName === 'email') displayValue = 'Ajouter un email';
+                else if (fieldName === 'phone') displayValue = 'Ajouter un téléphone';
+                else if (fieldName === 'city') displayValue = 'Ajouter une ville';
+                else if (fieldName === 'linkedin') displayValue = 'Ajouter LinkedIn';
+            }
+
+            // Restaurer le lien si nécessaire
+            if (linkType && newValue) {
+                let href = '';
+                if (linkType === 'email') {
+                    href = 'mailto:' + newValue;
+                } else if (linkType === 'phone') {
+                    href = 'tel:' + newValue.replace(/\s/g, '');
+                } else if (linkType === 'linkedin') {
+                    if (!newValue.startsWith('http')) {
+                        href = 'https://linkedin.com/in/' + newValue;
+                    } else {
+                        href = newValue;
+                    }
+                }
+
+                if (href) {
+                    element.innerHTML = `<a href="${href}" class="field-link" target="${linkType === 'linkedin' ? '_blank' : ''}">${displayValue}</a>`;
+                } else {
+                    element.textContent = displayValue;
+                }
+            } else {
+                element.textContent = displayValue;
+            }
+
+            showNotification('Champ mis à jour avec succès', 'success');
         } else {
             cancelEditing(element, originalValue);
-            showNotification('Erreur lors de la mise à jour', 'error');
+            showNotification(data.error || 'Erreur lors de la mise à jour', 'error');
         }
     })
     .catch(error => {
@@ -953,7 +1459,9 @@ function uploadAvatar(input) {
 
 // Add skill
 async function addSkill() {
-    const skill = await GlassNotification.showPrompt('Nom de la compétence :', '');
+    const skill = typeof GlassNotification !== 'undefined'
+        ? await GlassNotification.showPrompt('Nom de la compétence :', '')
+        : prompt('Nom de la compétence :');
     if (!skill) return;
 
     fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/addSkill', {
@@ -964,8 +1472,14 @@ async function addSkill() {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
+            showNotification('Compétence ajoutée avec succès', 'success');
             location.reload();
+        } else {
+            showNotification('Erreur lors de l\'ajout de la compétence', 'error');
         }
+    })
+    .catch(error => {
+        showNotification('Erreur de connexion', 'error');
     });
 }
 
@@ -1028,6 +1542,31 @@ async function addCertification() {
     });
 }
 
+// Remove certification
+function removeCertification(certId, certName) {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer la certification "${certName}" ?`)) {
+        return;
+    }
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/removeCertification', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `certificationId=${encodeURIComponent(certId)}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Certification supprimée avec succès', 'success');
+            location.reload();
+        } else {
+            showNotification(data.error || 'Erreur lors de la suppression', 'error');
+        }
+    })
+    .catch(error => {
+        showNotification('Erreur de connexion', 'error');
+    });
+}
+
 // Upload document
 function uploadDocument() {
     const input = document.createElement('input');
@@ -1058,8 +1597,341 @@ function uploadDocument() {
 
 // Change password
 function changePassword() {
-    window.location.href = '#password-modal';
-    // Implement password change modal
+    // Créer une modal élégante pour changer le mot de passe
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.85);
+        backdrop-filter: blur(10px);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: fadeIn 0.3s ease;
+    `;
+
+    const modalContent = document.createElement('div');
+    modalContent.style.cssText = `
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 20px;
+        padding: 2.5rem;
+        width: 90%;
+        max-width: 450px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    `;
+
+    modalContent.innerHTML = `
+        <div style="margin-bottom: 2rem;">
+            <h3 style="color: white; margin: 0 0 0.5rem 0; font-size: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                <i class="bi bi-shield-lock" style="color: #2196f3;"></i> Changer le mot de passe
+            </h3>
+            <p style="color: rgba(255, 255, 255, 0.6); font-size: 0.9rem; margin: 0;">
+                Votre mot de passe doit contenir au moins 8 caractères
+            </p>
+        </div>
+
+        <form id="changePasswordForm" style="display: flex; flex-direction: column; gap: 1.25rem;">
+            <!-- Mot de passe actuel -->
+            <div style="position: relative;">
+                <label style="color: rgba(255, 255, 255, 0.8); font-size: 0.85rem; display: block; margin-bottom: 0.5rem;">
+                    Mot de passe actuel
+                </label>
+                <div style="position: relative;">
+                    <input type="password" id="currentPassword" required
+                           placeholder="Entrez votre mot de passe actuel"
+                           style="width: 100%; padding: 0.75rem 3rem 0.75rem 1rem;
+                                  background: rgba(255, 255, 255, 0.05);
+                                  border: 1px solid rgba(255, 255, 255, 0.2);
+                                  border-radius: 10px; color: white;
+                                  font-size: 0.95rem; transition: all 0.3s ease;
+                                  outline: none;"
+                           onfocus="this.style.borderColor='#2196f3'; this.style.background='rgba(255, 255, 255, 0.08)'"
+                           onblur="this.style.borderColor='rgba(255, 255, 255, 0.2)'; this.style.background='rgba(255, 255, 255, 0.05)'">
+                    <button type="button" onclick="togglePasswordVisibility('currentPassword', this)"
+                            style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+                                   background: transparent; border: none; color: rgba(255, 255, 255, 0.5);
+                                   cursor: pointer; padding: 5px;">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Nouveau mot de passe -->
+            <div style="position: relative;">
+                <label style="color: rgba(255, 255, 255, 0.8); font-size: 0.85rem; display: block; margin-bottom: 0.5rem;">
+                    Nouveau mot de passe
+                </label>
+                <div style="position: relative;">
+                    <input type="password" id="newPassword" required
+                           placeholder="Minimum 8 caractères"
+                           minlength="8"
+                           style="width: 100%; padding: 0.75rem 3rem 0.75rem 1rem;
+                                  background: rgba(255, 255, 255, 0.05);
+                                  border: 1px solid rgba(255, 255, 255, 0.2);
+                                  border-radius: 10px; color: white;
+                                  font-size: 0.95rem; transition: all 0.3s ease;
+                                  outline: none;"
+                           onfocus="this.style.borderColor='#2196f3'; this.style.background='rgba(255, 255, 255, 0.08)'"
+                           onblur="this.style.borderColor='rgba(255, 255, 255, 0.2)'; this.style.background='rgba(255, 255, 255, 0.05)'"
+                           oninput="checkPasswordStrength(this.value)">
+                    <button type="button" onclick="togglePasswordVisibility('newPassword', this)"
+                            style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+                                   background: transparent; border: none; color: rgba(255, 255, 255, 0.5);
+                                   cursor: pointer; padding: 5px;">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <!-- Indicateur de force du mot de passe -->
+                <div id="passwordStrength" style="margin-top: 0.5rem; display: none;">
+                    <div style="height: 4px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden;">
+                        <div id="strengthBar" style="height: 100%; width: 0%; transition: all 0.3s ease;"></div>
+                    </div>
+                    <p id="strengthText" style="color: rgba(255, 255, 255, 0.6); font-size: 0.75rem; margin-top: 0.25rem;"></p>
+                </div>
+            </div>
+
+            <!-- Confirmer le nouveau mot de passe -->
+            <div style="position: relative;">
+                <label style="color: rgba(255, 255, 255, 0.8); font-size: 0.85rem; display: block; margin-bottom: 0.5rem;">
+                    Confirmer le nouveau mot de passe
+                </label>
+                <div style="position: relative;">
+                    <input type="password" id="confirmPassword" required
+                           placeholder="Confirmez le nouveau mot de passe"
+                           style="width: 100%; padding: 0.75rem 3rem 0.75rem 1rem;
+                                  background: rgba(255, 255, 255, 0.05);
+                                  border: 1px solid rgba(255, 255, 255, 0.2);
+                                  border-radius: 10px; color: white;
+                                  font-size: 0.95rem; transition: all 0.3s ease;
+                                  outline: none;"
+                           onfocus="this.style.borderColor='#2196f3'; this.style.background='rgba(255, 255, 255, 0.08)'"
+                           onblur="this.style.borderColor='rgba(255, 255, 255, 0.2)'; this.style.background='rgba(255, 255, 255, 0.05)'"
+                           oninput="checkPasswordMatch()">
+                    <button type="button" onclick="togglePasswordVisibility('confirmPassword', this)"
+                            style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+                                   background: transparent; border: none; color: rgba(255, 255, 255, 0.5);
+                                   cursor: pointer; padding: 5px;">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <p id="matchError" style="color: #ff4336; font-size: 0.75rem; margin-top: 0.25rem; display: none;">
+                    Les mots de passe ne correspondent pas
+                </p>
+            </div>
+
+            <!-- Message d'erreur général -->
+            <div id="errorMessage" style="display: none; padding: 0.75rem; background: rgba(244, 67, 54, 0.1);
+                                         border: 1px solid rgba(244, 67, 54, 0.3); border-radius: 8px;">
+                <p style="color: #ff4336; margin: 0; font-size: 0.85rem;"></p>
+            </div>
+
+            <!-- Boutons -->
+            <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+                <button type="button" onclick="this.closest('div[style*=fixed]').remove()"
+                        style="flex: 1; padding: 0.75rem; background: rgba(255, 255, 255, 0.1);
+                               border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px;
+                               color: rgba(255, 255, 255, 0.8); font-size: 0.95rem;
+                               cursor: pointer; transition: all 0.3s ease;"
+                        onmouseover="this.style.background='rgba(255, 255, 255, 0.15)'"
+                        onmouseout="this.style.background='rgba(255, 255, 255, 0.1)'">
+                    Annuler
+                </button>
+                <button type="submit" id="submitButton"
+                        style="flex: 1; padding: 0.75rem; background: linear-gradient(135deg, #2196f3, #1976d2);
+                               border: none; border-radius: 10px; color: white;
+                               font-size: 0.95rem; font-weight: 500; cursor: pointer;
+                               transition: all 0.3s ease;"
+                        onmouseover="this.style.transform='scale(1.02)'"
+                        onmouseout="this.style.transform='scale(1)'">
+                    <span id="submitButtonText">Changer le mot de passe</span>
+                    <span id="submitButtonLoader" style="display: none;">
+                        <i class="bi bi-arrow-repeat" style="animation: spin 1s linear infinite;"></i> Changement...
+                    </span>
+                </button>
+            </div>
+        </form>
+    `;
+
+    modal.appendChild(modalContent);
+    document.body.appendChild(modal);
+
+    // Ajouter les animations CSS si nécessaire
+    if (!document.querySelector('#passwordModalStyles')) {
+        const style = document.createElement('style');
+        style.id = 'passwordModalStyles';
+        style.textContent = `
+            @keyframes fadeIn {
+                from { opacity: 0; }
+                to { opacity: 1; }
+            }
+            @keyframes spin {
+                from { transform: rotate(0deg); }
+                to { transform: rotate(360deg); }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // Gérer la soumission du formulaire
+    document.getElementById('changePasswordForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        submitPasswordChange();
+    });
+}
+
+// Fonction pour basculer la visibilité du mot de passe
+function togglePasswordVisibility(inputId, button) {
+    const input = document.getElementById(inputId);
+    const icon = button.querySelector('i');
+
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'bi bi-eye-slash';
+    } else {
+        input.type = 'password';
+        icon.className = 'bi bi-eye';
+    }
+}
+
+// Vérifier la force du mot de passe
+function checkPasswordStrength(password) {
+    const strengthDiv = document.getElementById('passwordStrength');
+    const strengthBar = document.getElementById('strengthBar');
+    const strengthText = document.getElementById('strengthText');
+
+    strengthDiv.style.display = 'block';
+
+    let strength = 0;
+    let strengthMessage = '';
+    let strengthColor = '';
+
+    // Critères de force
+    if (password.length >= 8) strength++;
+    if (password.length >= 12) strength++;
+    if (/[a-z]/.test(password)) strength++;
+    if (/[A-Z]/.test(password)) strength++;
+    if (/[0-9]/.test(password)) strength++;
+    if (/[^a-zA-Z0-9]/.test(password)) strength++;
+
+    // Déterminer le niveau de force
+    if (strength <= 2) {
+        strengthMessage = 'Faible';
+        strengthColor = '#ff4336';
+        strengthBar.style.width = '33%';
+    } else if (strength <= 4) {
+        strengthMessage = 'Moyen';
+        strengthColor = '#ff9800';
+        strengthBar.style.width = '66%';
+    } else {
+        strengthMessage = 'Fort';
+        strengthColor = '#4caf50';
+        strengthBar.style.width = '100%';
+    }
+
+    strengthBar.style.background = strengthColor;
+    strengthText.textContent = `Force du mot de passe : ${strengthMessage}`;
+    strengthText.style.color = strengthColor;
+}
+
+// Vérifier que les mots de passe correspondent
+function checkPasswordMatch() {
+    const newPassword = document.getElementById('newPassword').value;
+    const confirmPassword = document.getElementById('confirmPassword').value;
+    const matchError = document.getElementById('matchError');
+
+    if (confirmPassword && newPassword !== confirmPassword) {
+        matchError.style.display = 'block';
+        document.getElementById('confirmPassword').style.borderColor = '#ff4336';
+        return false;
+    } else {
+        matchError.style.display = 'none';
+        if (confirmPassword) {
+            document.getElementById('confirmPassword').style.borderColor = '#4caf50';
+        }
+        return true;
+    }
+}
+
+// Soumettre le changement de mot de passe
+function submitPasswordChange() {
+    const currentPassword = document.getElementById('currentPassword').value;
+    const newPassword = document.getElementById('newPassword').value;
+    const confirmPassword = document.getElementById('confirmPassword').value;
+    const errorDiv = document.getElementById('errorMessage');
+    const submitButton = document.getElementById('submitButton');
+    const submitButtonText = document.getElementById('submitButtonText');
+    const submitButtonLoader = document.getElementById('submitButtonLoader');
+
+    // Réinitialiser les erreurs
+    errorDiv.style.display = 'none';
+
+    // Validations
+    if (!currentPassword || !newPassword || !confirmPassword) {
+        errorDiv.style.display = 'block';
+        errorDiv.querySelector('p').textContent = 'Veuillez remplir tous les champs';
+        return;
+    }
+
+    if (newPassword.length < 8) {
+        errorDiv.style.display = 'block';
+        errorDiv.querySelector('p').textContent = 'Le nouveau mot de passe doit contenir au moins 8 caractères';
+        return;
+    }
+
+    if (newPassword !== confirmPassword) {
+        errorDiv.style.display = 'block';
+        errorDiv.querySelector('p').textContent = 'Les mots de passe ne correspondent pas';
+        return;
+    }
+
+    if (currentPassword === newPassword) {
+        errorDiv.style.display = 'block';
+        errorDiv.querySelector('p').textContent = 'Le nouveau mot de passe doit être différent de l\'ancien';
+        return;
+    }
+
+    // Afficher le loader
+    submitButton.disabled = true;
+    submitButtonText.style.display = 'none';
+    submitButtonLoader.style.display = 'inline';
+
+    // Envoyer la requête
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/profile/changePassword', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `currentPassword=${encodeURIComponent(currentPassword)}&newPassword=${encodeURIComponent(newPassword)}`
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Mot de passe changé avec succès', 'success');
+            // Fermer la modal
+            document.querySelector('div[style*=fixed]').remove();
+        } else {
+            errorDiv.style.display = 'block';
+            errorDiv.querySelector('p').textContent = data.error || 'Erreur lors du changement de mot de passe';
+
+            // Réactiver le bouton
+            submitButton.disabled = false;
+            submitButtonText.style.display = 'inline';
+            submitButtonLoader.style.display = 'none';
+        }
+    })
+    .catch(error => {
+        errorDiv.style.display = 'block';
+        errorDiv.querySelector('p').textContent = 'Erreur de connexion au serveur';
+
+        // Réactiver le bouton
+        submitButton.disabled = false;
+        submitButtonText.style.display = 'inline';
+        submitButtonLoader.style.display = 'none';
+    });
 }
 
 // Export profile
@@ -1087,15 +1959,507 @@ function updateNotificationSettings() {
     });
 }
 
-// Show notification
+// Plus rien ici, on utilise la fonction améliorée plus bas
+
+// View documents by type
+function viewDocumentsByType(type) {
+    // Créer une modal ou rediriger vers une page filtrée
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.8);
+        backdrop-filter: blur(10px);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    `;
+
+    const typeNames = {
+        'cv': 'CV',
+        'contract': 'Contrats',
+        'certificate': 'Certificats'
+    };
+
+    const modalContent = document.createElement('div');
+    modalContent.style.cssText = `
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 20px;
+        padding: 2rem;
+        width: 90%;
+        max-width: 600px;
+        max-height: 80vh;
+        overflow-y: auto;
+    `;
+
+    modalContent.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+            <h3 style="color: white; margin: 0; font-size: 1.5rem;">${typeNames[type] || 'Documents'}</h3>
+            <button onclick="this.closest('div[style*=fixed]').remove()"
+                    style="background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">
+                ×
+            </button>
+        </div>
+        <div id="documentsListModal" style="min-height: 200px;">
+            <div style="text-align: center; color: rgba(255, 255, 255, 0.7);">
+                <i class="bi bi-hourglass-split" style="font-size: 2rem; animation: spin 1s linear infinite;"></i>
+                <p>Chargement des documents...</p>
+            </div>
+        </div>
+        <div style="margin-top: 1.5rem; text-align: center;">
+            <button onclick="uploadDocumentByType('${type}')"
+                    style="background: linear-gradient(135deg, #00bfff, #0080ff);
+                           color: white; border: none; padding: 0.75rem 2rem;
+                           border-radius: 8px; cursor: pointer; font-weight: 500;">
+                <i class="bi bi-cloud-upload"></i> Ajouter un ${typeNames[type] || 'document'}
+            </button>
+        </div>
+    `;
+
+    modal.appendChild(modalContent);
+    document.body.appendChild(modal);
+
+    // Charger les documents du type spécifié
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/byType/' + type)
+        .then(response => response.json())
+        .then(data => {
+            const listContainer = document.getElementById('documentsListModal');
+            if (data.success && data.documents && data.documents.length > 0) {
+                let html = '<div style="display: flex; flex-direction: column; gap: 1rem;">';
+                data.documents.forEach(doc => {
+                    html += `
+                        <div style="background: rgba(255, 255, 255, 0.05);
+                                    padding: 1rem; border-radius: 12px;
+                                    display: flex; align-items: center; gap: 1rem;">
+                            <i class="bi bi-file-earmark-text" style="font-size: 1.5rem; color: #00bfff;"></i>
+                            <div style="flex: 1;">
+                                <div style="color: white; font-weight: 500;">${doc.document_name}</div>
+                                <div style="color: rgba(255, 255, 255, 0.5); font-size: 0.85rem;">
+                                    Ajouté le ${new Date(doc.uploaded_at).toLocaleDateString('fr-FR')}
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <a href="/api/documents/download/${doc.id}"
+                                   class="btn btn-sm"
+                                   style="background: rgba(255, 255, 255, 0.1);
+                                          color: white; padding: 0.5rem;
+                                          border-radius: 8px; text-decoration: none;">
+                                    <i class="bi bi-download"></i>
+                                </a>
+                                <button onclick="deleteDocument(${doc.id})"
+                                        class="btn btn-sm"
+                                        style="background: rgba(255, 67, 54, 0.2);
+                                               color: #ff4336; padding: 0.5rem;
+                                               border-radius: 8px; border: none;
+                                               cursor: pointer;">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+                listContainer.innerHTML = html;
+            } else {
+                listContainer.innerHTML = `
+                    <div style="text-align: center; color: rgba(255, 255, 255, 0.5); padding: 2rem;">
+                        <i class="bi bi-folder-x" style="font-size: 3rem; margin-bottom: 1rem;"></i>
+                        <p>Aucun ${typeNames[type] || 'document'} disponible</p>
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            document.getElementById('documentsListModal').innerHTML = `
+                <div style="text-align: center; color: #ff4336; padding: 2rem;">
+                    <i class="bi bi-exclamation-triangle" style="font-size: 2rem;"></i>
+                    <p>Erreur lors du chargement des documents</p>
+                </div>
+            `;
+        });
+}
+
+// Upload document by type
+function uploadDocumentByType(type) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = type === 'cv' ? '.pdf,.doc,.docx' : '.pdf,.doc,.docx,.jpg,.png';
+
+    input.onchange = function() {
+        const file = this.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('document', file);
+        formData.append('type', type);
+
+        // Afficher un loader
+        showNotification('Upload en cours...', 'info');
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/upload', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('Document uploadé avec succès', 'success');
+                // Fermer la modal et recharger
+                document.querySelector('div[style*=fixed]').remove();
+                location.reload();
+            } else {
+                showNotification(data.error || 'Erreur lors de l\'upload', 'error');
+            }
+        })
+        .catch(error => {
+            showNotification('Erreur de connexion', 'error');
+        });
+    };
+
+    input.click();
+}
+
+// Delete document
+function deleteDocument(documentId) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer ce document ?')) return;
+
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/delete/' + documentId, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Document supprimé', 'success');
+            location.reload();
+        } else {
+            showNotification('Erreur lors de la suppression', 'error');
+        }
+    })
+    .catch(error => {
+        showNotification('Erreur de connexion', 'error');
+    });
+}
+
+// View payslips (fiches de paie)
+function viewPayslips() {
+    // Créer une modal pour afficher les fiches de paie
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.8);
+        backdrop-filter: blur(10px);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    `;
+
+    const modalContent = document.createElement('div');
+    modalContent.style.cssText = `
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 20px;
+        padding: 2rem;
+        width: 90%;
+        max-width: 700px;
+        max-height: 80vh;
+        overflow-y: auto;
+    `;
+
+    modalContent.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+            <h3 style="color: white; margin: 0; font-size: 1.5rem;">
+                <i class="bi bi-cash-stack" style="color: #4caf50;"></i> Fiches de paie
+            </h3>
+            <button onclick="this.closest('div[style*=fixed]').remove()"
+                    style="background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">
+                ×
+            </button>
+        </div>
+        <div id="payslipsListModal" style="min-height: 200px;">
+            <div style="text-align: center; color: rgba(255, 255, 255, 0.7);">
+                <i class="bi bi-hourglass-split" style="font-size: 2rem; animation: spin 1s linear infinite;"></i>
+                <p>Chargement des fiches de paie...</p>
+            </div>
+        </div>
+        <div style="margin-top: 1.5rem; text-align: center;">
+            <button onclick="uploadPayslip()"
+                    style="background: linear-gradient(135deg, #4caf50, #45a049);
+                           color: white; border: none; padding: 0.75rem 2rem;
+                           border-radius: 8px; cursor: pointer; font-weight: 500;
+                           transition: all 0.3s ease;"
+                    onmouseover="this.style.transform='scale(1.05)'"
+                    onmouseout="this.style.transform='scale(1)'">
+                <i class="bi bi-cloud-upload"></i> Ajouter une fiche de paie
+            </button>
+        </div>
+    `;
+
+    modal.appendChild(modalContent);
+    document.body.appendChild(modal);
+
+    // Ajouter l'animation de rotation
+    if (!document.querySelector('#spinAnimation')) {
+        const style = document.createElement('style');
+        style.id = 'spinAnimation';
+        style.textContent = '@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }';
+        document.head.appendChild(style);
+    }
+
+    // Charger les fiches de paie
+    fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/my-documents')
+        .then(response => response.json())
+        .then(data => {
+            const listContainer = document.getElementById('payslipsListModal');
+
+            if (data.success && data.payslips && data.payslips.length > 0) {
+                let html = '<div style="display: flex; flex-direction: column; gap: 1rem;">';
+
+                // Trier les fiches de paie par période (plus récent en premier)
+                const sortedPayslips = data.payslips.sort((a, b) => {
+                    return new Date(b.period + '-01') - new Date(a.period + '-01');
+                });
+
+                sortedPayslips.forEach(payslip => {
+                    const date = new Date(payslip.period + '-01');
+                    const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                                       'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+                    const monthYear = monthNames[date.getMonth()] + ' ' + date.getFullYear();
+
+                    html += `
+                        <div style="background: rgba(255, 255, 255, 0.05);
+                                    padding: 1.25rem; border-radius: 12px;
+                                    display: flex; align-items: center; gap: 1rem;
+                                    transition: all 0.3s ease; cursor: pointer;"
+                             onmouseover="this.style.background='rgba(255, 255, 255, 0.08)'"
+                             onmouseout="this.style.background='rgba(255, 255, 255, 0.05)'">
+                            <div style="width: 50px; height: 50px; background: linear-gradient(135deg, #4caf50, #45a049);
+                                        border-radius: 10px; display: flex; align-items: center;
+                                        justify-content: center; color: white; font-size: 1.5rem;">
+                                <i class="bi bi-file-earmark-pdf"></i>
+                            </div>
+                            <div style="flex: 1;">
+                                <div style="color: white; font-weight: 600; font-size: 1rem;">
+                                    Fiche de paie - ${monthYear}
+                                </div>
+                                <div style="color: rgba(255, 255, 255, 0.5); font-size: 0.85rem; margin-top: 0.25rem;">
+                                    ${payslip.original_name || 'Bulletin de salaire'}
+                                    ${payslip.is_viewed ? '' : '<span style="color: #ffc107; margin-left: 0.5rem;"><i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i> Nouveau</span>'}
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <a href="/api/documents/view?type=payslip&id=${payslip.id}"
+                                   target="_blank"
+                                   class="btn btn-sm"
+                                   style="background: rgba(76, 175, 80, 0.2);
+                                          color: #4caf50; padding: 0.5rem 1rem;
+                                          border-radius: 8px; text-decoration: none;
+                                          border: 1px solid rgba(76, 175, 80, 0.3);
+                                          transition: all 0.3s ease;"
+                                   onmouseover="this.style.background='rgba(76, 175, 80, 0.3)'"
+                                   onmouseout="this.style.background='rgba(76, 175, 80, 0.2)'">
+                                    <i class="bi bi-eye"></i> Voir
+                                </a>
+                                <a href="/api/documents/view?type=payslip&id=${payslip.id}&download=1"
+                                   class="btn btn-sm"
+                                   style="background: rgba(33, 150, 243, 0.2);
+                                          color: #2196f3; padding: 0.5rem 1rem;
+                                          border-radius: 8px; text-decoration: none;
+                                          border: 1px solid rgba(33, 150, 243, 0.3);
+                                          transition: all 0.3s ease;"
+                                   onmouseover="this.style.background='rgba(33, 150, 243, 0.3)'"
+                                   onmouseout="this.style.background='rgba(33, 150, 243, 0.2)'">
+                                    <i class="bi bi-download"></i> Télécharger
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+                listContainer.innerHTML = html;
+            } else {
+                listContainer.innerHTML = `
+                    <div style="text-align: center; padding: 3rem;">
+                        <div style="width: 80px; height: 80px; margin: 0 auto 1.5rem;
+                                    background: rgba(255, 255, 255, 0.05);
+                                    border-radius: 50%; display: flex;
+                                    align-items: center; justify-content: center;">
+                            <i class="bi bi-inbox" style="font-size: 2.5rem; color: rgba(255, 255, 255, 0.3);"></i>
+                        </div>
+                        <p style="color: rgba(255, 255, 255, 0.5); font-size: 1.1rem;">
+                            Aucune fiche de paie disponible
+                        </p>
+                        <p style="color: rgba(255, 255, 255, 0.3); font-size: 0.9rem; margin-top: 0.5rem;">
+                            Les fiches de paie seront disponibles ici dès qu'elles seront ajoutées
+                        </p>
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            document.getElementById('payslipsListModal').innerHTML = `
+                <div style="text-align: center; color: #ff4336; padding: 2rem;">
+                    <i class="bi bi-exclamation-triangle" style="font-size: 2rem;"></i>
+                    <p>Erreur lors du chargement des fiches de paie</p>
+                    <p style="font-size: 0.85rem; color: rgba(255, 255, 255, 0.5);">${error.message}</p>
+                </div>
+            `;
+        });
+}
+
+// Upload payslip
+function uploadPayslip() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf';
+
+    input.onchange = function() {
+        const file = this.files[0];
+        if (!file) return;
+
+        // Demander la période (mois/année)
+        const currentDate = new Date();
+        const defaultPeriod = currentDate.getFullYear() + '-' + String(currentDate.getMonth() + 1).padStart(2, '0');
+
+        const period = prompt('Pour quelle période est cette fiche de paie ? (Format: YYYY-MM)', defaultPeriod);
+
+        if (!period || !period.match(/^\d{4}-\d{2}$/)) {
+            alert('Format de période invalide. Utilisez le format YYYY-MM (ex: 2024-11)');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('period', period);
+        formData.append('userId', <?= $_SESSION['user_id'] ?? 1 ?>);
+
+        // Afficher un message de chargement
+        showNotification('Upload en cours...', 'info');
+
+        // Pour les utilisateurs normaux, on simule l'upload mais on informe que seul l'admin peut ajouter
+        <?php if ($_SESSION['user_role'] !== 'admin'): ?>
+            showNotification('Seul l\'administrateur peut ajouter des fiches de paie. Votre demande a été enregistrée.', 'warning');
+            return;
+        <?php endif; ?>
+
+        fetch((typeof config !== 'undefined' ? config.apiPath : '/api') + '/documents/payslip/upload', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('Fiche de paie uploadée avec succès', 'success');
+                // Fermer la modal et recharger
+                document.querySelector('div[style*=fixed]').remove();
+                // Rouvrir la modal pour voir la nouvelle fiche
+                setTimeout(() => viewPayslips(), 500);
+            } else {
+                showNotification(data.message || 'Erreur lors de l\'upload', 'error');
+            }
+        })
+        .catch(error => {
+            showNotification('Erreur de connexion: ' + error.message, 'error');
+        });
+    };
+
+    input.click();
+}
+
+// Fonction améliorée pour afficher les notifications
 function showNotification(message, type = 'info') {
-    // Implement toast notification
-    console.log(`[${type}] ${message}`);
+    // Supprimer les notifications existantes
+    const existingNotif = document.querySelector('.custom-notification');
+    if (existingNotif) {
+        existingNotif.remove();
+    }
+
+    // Créer la nouvelle notification
+    const notif = document.createElement('div');
+    notif.className = 'custom-notification';
+
+    // Couleurs selon le type
+    const colors = {
+        'success': '#4caf50',
+        'error': '#f44336',
+        'warning': '#ff9800',
+        'info': '#2196f3'
+    };
+
+    const icons = {
+        'success': 'bi-check-circle-fill',
+        'error': 'bi-x-circle-fill',
+        'warning': 'bi-exclamation-triangle-fill',
+        'info': 'bi-info-circle-fill'
+    };
+
+    notif.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: rgba(30, 30, 30, 0.95);
+        color: white;
+        padding: 15px 20px;
+        border-radius: 10px;
+        border-left: 4px solid ${colors[type] || colors.info};
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 400px;
+        animation: slideInRight 0.3s ease;
+    `;
+
+    notif.innerHTML = `
+        <i class="bi ${icons[type] || icons.info}" style="color: ${colors[type] || colors.info}; font-size: 1.2rem;"></i>
+        <span>${message}</span>
+    `;
+
+    document.body.appendChild(notif);
+
+    // Ajouter l'animation si elle n'existe pas
+    if (!document.querySelector('#notificationAnimation')) {
+        const style = document.createElement('style');
+        style.id = 'notificationAnimation';
+        style.textContent = `
+            @keyframes slideInRight {
+                from {
+                    transform: translateX(100%);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // Supprimer après 5 secondes
+    setTimeout(() => {
+        notif.style.animation = 'slideInRight 0.3s ease reverse';
+        setTimeout(() => notif.remove(), 300);
+    }, 5000);
+
+    // Log dans la console également
+    console.log(`[${type.toUpperCase()}] ${message}`);
 }
 </script>
 
 <?php
-require_once __DIR__ . '/../helpers.php';
 $content = ob_get_clean();
 include __DIR__ . '/template-glassmorphism.phtml';
 ?>

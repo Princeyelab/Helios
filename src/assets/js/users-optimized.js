@@ -172,6 +172,12 @@ class UsersManager {
      * Initialise un tooltip de manière lazy
      */
     initTooltip(element) {
+        // Vérifier que Bootstrap est disponible
+        if (typeof bootstrap === 'undefined' || typeof bootstrap.Tooltip === 'undefined') {
+            console.warn('Bootstrap Tooltip non disponible');
+            return;
+        }
+
         if (this.tooltipPool.length > 0) {
             // Réutiliser un tooltip du pool
             const tooltip = this.tooltipPool.pop();
@@ -222,14 +228,18 @@ class UsersManager {
                 sortOrder: this.state.sorting.direction || ''
             });
 
+            console.log('Fetching users from:', '/api/users/list?' + params);
             const response = await fetch('/api/users/list?' + params, {
                 method: 'GET',
                 headers: {'Accept': 'application/json'}
             });
 
+            console.log('Response status:', response.status);
             const data = await response.json();
+            console.log('Data received:', data);
 
             if (data.success) {
+                console.log('Success! Users count:', data.users ? data.users.length : 0);
                 // Mettre en cache (avec limite de taille)
                 this.addToCache(cacheKey, data);
 
@@ -277,10 +287,15 @@ class UsersManager {
      * Affichage optimisé des utilisateurs
      */
     displayUsers(users) {
+        console.log('displayUsers appelé avec:', users);
+        console.log('Nombre d\'utilisateurs:', users ? users.length : 0);
+        console.log('tableBody:', this.dom.tableBody);
+
         if (!users || users.length === 0) {
+            console.warn('Aucun utilisateur à afficher');
             this.dom.tableBody.innerHTML = `
                 <tr>
-                    <td colspan="10" class="text-center py-4">
+                    <td colspan="11" class="text-center py-4">
                         <i class="bi bi-people text-muted" style="font-size: 2rem;"></i>
                         <p class="mt-2 text-muted">Aucun utilisateur trouvé</p>
                     </td>
@@ -288,6 +303,8 @@ class UsersManager {
             `;
             return;
         }
+
+        console.log('Affichage de', users.length, 'utilisateurs');
 
         // Utiliser DocumentFragment pour optimiser les manipulations DOM
         const fragment = document.createDocumentFragment();
@@ -319,14 +336,33 @@ class UsersManager {
         const tr = document.createElement('tr');
         tr.dataset.userId = user.id;
 
-        const initials = ((user.first_name || '')[0] + (user.last_name || '')[0]).toUpperCase();
-        const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
+        // Support both naming conventions: first_name/last_name and firstname/lastname
+        const firstName = user.first_name || user.firstname || '';
+        const lastName = user.last_name || user.lastname || '';
+        const initials = ((firstName[0] || '') + (lastName[0] || '')).toUpperCase();
+        const fullName = `${firstName} ${lastName}`.trim();
         const statusClass = user.status || 'active';
         const statusLabel = {
             'active': 'Actif',
             'inactive': 'Inactif',
             'archived': 'Archivé'
         }[statusClass] || 'Actif';
+
+        // Debug pour Rayan Bakhou
+        if (fullName.toLowerCase().includes('ryan') || fullName.toLowerCase().includes('bakhou')) {
+            console.log('🔍 DEBUG Rayan Bakhou:', {
+                id: user.id,
+                name: fullName,
+                salary: user.salary,
+                tjm: user.tjm,
+                marge_mensuelle: user.marge_mensuelle,
+                taux_marge: user.taux_marge,
+                cout_employeur: user.cout_employeur_mensuel,
+                'marge === null': user.marge_mensuelle === null,
+                'marge === undefined': user.marge_mensuelle === undefined,
+                'marge !== null && !== undefined': user.marge_mensuelle !== null && user.marge_mensuelle !== undefined
+            });
+        }
 
         // Template optimisé et compact - Une ligne par user
         tr.innerHTML = `
@@ -336,12 +372,11 @@ class UsersManager {
                     <span class="country-flag">${user.country === 'France' ? '🇫🇷' : '🇨🇭'}</span>
                     <div class="user-details">
                         <span class="user-name" title="${fullName}">${fullName || 'N/A'}</span>
-                        ${user.position ? `<div class="user-position">${user.position}</div>` : ''}
                     </div>
                 </div>
             </td>
             <td class="editable" data-field="email" data-id="${user.id}" title="${user.email || '-'}">${user.email || '-'}</td>
-            <td class="editable" data-field="role" data-id="${user.id}"><span class="badge bg-primary">${user.role || 'consultant'}</span></td>
+            <td class="editable" data-field="role" data-id="${user.id}"><span class="badge" style="background-color: rgb(13, 110, 253); color: white;">${user.role || 'consultant'}</span></td>
             <td class="editable" data-field="client" data-id="${user.id}" data-client-id="${user.assignmentId || 0}" title="${user.client_name || '-'}">${user.client_name || '-'}</td>
             <td class="editable" data-field="salary" data-id="${user.id}">
                 ${user.salary ? '€' + parseFloat(user.salary).toLocaleString('fr-FR') : '-'}
@@ -349,15 +384,20 @@ class UsersManager {
             <td class="editable" data-field="tjm" data-id="${user.id}">
                 ${user.tjm ? '€' + parseInt(user.tjm) : '-'}
             </td>
-            <td>
-                ${user.marge_mensuelle ?
-                    `<span class="badge marge-badge ${user.taux_marge > 30 ? 'bg-success' : user.taux_marge > 15 ? 'bg-warning' : 'bg-danger'}">
-                        €${Math.round(user.marge_mensuelle).toLocaleString('fr-FR')} <small>${Math.round(user.taux_marge)}%</small>
+            <td title="Coût Employeur Mensuel" style="text-align: right;">
+                ${user.cout_employeur_mensuel ? '€' + Math.round(user.cout_employeur_mensuel).toLocaleString('fr-FR') : '-'}
+            </td>
+            <td style="text-align: center;">
+                ${user.marge_mensuelle !== null && user.marge_mensuelle !== undefined ?
+                    `<span class="badge marge-badge ${user.marge_mensuelle < 0 || user.taux_marge < 0 ? 'bg-danger' : user.taux_marge > 30 ? 'bg-success' : user.taux_marge > 15 ? 'bg-warning' : 'bg-danger'}">
+                        ${user.marge_mensuelle < 0 ? '-' : ''}€${Math.abs(Math.round(user.marge_mensuelle)).toLocaleString('fr-FR')} <small>${user.taux_marge < 0 ? '-' : ''}${Math.abs(Math.round(user.taux_marge || 0))}%</small>
                     </span>` : '-'
                 }
             </td>
-            <td><span class="status-badge ${statusClass}">${statusLabel}</span></td>
-            <td style="white-space: nowrap;">
+            <td style="text-align: center;">
+                <span class="status-badge ${statusClass}">${statusLabel}</span>
+            </td>
+            <td style="white-space: nowrap; text-align: center;">
                 <button class="btn btn-sm btn-glass btn-action" data-bs-toggle="tooltip" title="Voir et modifier">
                     <i class="bi bi-eye-fill"></i>
                 </button>
@@ -676,7 +716,7 @@ class UsersManager {
         const save = () => {
             this.saveInlineEdit(userId, 'role', select.value);
             const selectedRole = roles.find(r => r.value === select.value);
-            cell.innerHTML = `<span class="badge bg-primary">${selectedRole.label}</span>`;
+            cell.innerHTML = `<span class="badge" style="background-color: rgb(13, 110, 253); color: white;">${selectedRole.label}</span>`;
         };
 
         const cancel = () => {
@@ -816,7 +856,7 @@ class UsersManager {
     showError(message) {
         this.dom.tableBody.innerHTML = `
             <tr>
-                <td colspan="10" class="text-center py-4">
+                <td colspan="11" class="text-center py-4">
                     <div class="alert alert-danger">
                         <i class="bi bi-exclamation-triangle"></i> ${message}
                     </div>

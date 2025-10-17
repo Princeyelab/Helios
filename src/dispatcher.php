@@ -141,6 +141,10 @@ try {
                     $value = $_POST[$field] ?? '';
                     $response = $controller->updateField($userId, $field, $value);
                     break;
+                case 'export':
+                    // Export CSV - pas de JSON response, téléchargement direct
+                    $controller->export();
+                    exit; // Important pour ne pas ajouter de JSON après le CSV
             }
             break;
 
@@ -169,6 +173,9 @@ try {
                     break;
                 case 'addCertification':
                     $response = $controller->addCertification();
+                    break;
+                case 'removeCertification':
+                    $response = $controller->removeCertification();
                     break;
                 case 'uploadDocument':
                     $response = $controller->uploadDocument();
@@ -841,6 +848,20 @@ try {
                         $response = ['success' => false, 'error' => 'Action payslip non reconnue'];
                     }
                     break;
+                case 'byType':
+                    // Route pour récupérer les documents par type (ex: /api/documents/byType/cv)
+                    $_GET['type'] = $id ?? 'all';
+                    $response = $controller->getDocumentsByType();
+                    break;
+                case 'download':
+                    // Route pour télécharger un document (ex: /api/documents/download/123)
+                    $_GET['id'] = $id;
+                    $controller->downloadDocument();
+                    exit;
+                case 'uploadProfile':
+                    // Route pour uploader depuis le profil
+                    $response = $controller->uploadProfileDocument();
+                    break;
                 default:
                     $response = ['success' => false, 'error' => 'Action non reconnue'];
                     break;
@@ -1189,6 +1210,76 @@ try {
                     'rooms', 'support', 'internal-chat', 'calls'
                 ]
             ];
+            break;
+
+        // ========== FORMATIONS ==========
+        case 'formation':
+        case 'formations':
+            $controller = new Controllers\FormationController($db);
+            switch ($action) {
+                case 'list':
+                case 'getFormations':
+                    $response = $controller->getFormations();
+                    break;
+                case 'get':
+                case 'getFormation':
+                    $response = $controller->getFormation($id);
+                    break;
+                case 'create':
+                case 'createFormation':
+                    $response = $controller->createFormation();
+                    break;
+                case 'update':
+                case 'updateFormation':
+                    $response = $controller->updateFormation($id);
+                    break;
+                case 'enroll':
+                case 'enrollFormation':
+                    $response = $controller->enrollFormation($id);
+                    break;
+                case 'cancel':
+                case 'cancelEnrollment':
+                    $response = $controller->cancelEnrollment($id);
+                    break;
+                case 'review':
+                case 'reviewEnrollment':
+                    $response = $controller->reviewEnrollment($id);
+                    break;
+                case 'complete':
+                case 'completeFormation':
+                    $response = $controller->completeFormation();
+                    break;
+                case 'feedback':
+                case 'addFeedback':
+                    $response = $controller->addFeedback();
+                    break;
+                case 'enrollments':
+                case 'getUserEnrollments':
+                    $response = $controller->getUserEnrollments();
+                    break;
+                case 'approvals':
+                case 'getPendingApprovals':
+                    $response = $controller->getPendingApprovals();
+                    break;
+                case 'stats':
+                case 'getStats':
+                    $response = $controller->getStats();
+                    break;
+                case 'categories':
+                case 'getCategories':
+                    $response = $controller->getCategories();
+                    break;
+                case 'search-external':
+                case 'searchExternal':
+                case 'searchExternalFormations':
+                    $response = $controller->searchExternalFormations();
+                    break;
+                case 'autocomplete':
+                    $response = $controller->autocomplete();
+                    break;
+                default:
+                    $response = ['success' => false, 'error' => 'Action non reconnue'];
+            }
             break;
 
         default:

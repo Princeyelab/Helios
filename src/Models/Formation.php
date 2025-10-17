@@ -549,4 +549,32 @@ class Formation
         $stmt->execute([$formationId, $userId]);
         return $stmt->fetchColumn() !== false;
     }
+
+    /**
+     * Rechercher des formations pour l'autocomplétion
+     */
+    public function searchFormationsForAutocomplete($query)
+    {
+        $stmt = $this->db->prepare("
+            SELECT
+                f.id,
+                f.title,
+                f.provider,
+                fc.name as category_name,
+                fc.icon as category_icon,
+                fc.color as category_color,
+                f.level,
+                f.format
+            FROM formations f
+            JOIN formation_categories fc ON f.category_id = fc.id
+            WHERE (f.title LIKE ? OR f.provider LIKE ? OR fc.name LIKE ?)
+            AND f.status = 'published'
+            ORDER BY f.title ASC
+            LIMIT 10
+        ");
+
+        $searchTerm = '%' . $query . '%';
+        $stmt->execute([$searchTerm, $searchTerm, $searchTerm]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }

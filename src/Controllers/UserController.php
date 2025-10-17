@@ -16,43 +16,83 @@ class UserController
 
     public function list($params = [])
     {
-        // Paramètres de pagination
-        $page = intval($params['page'] ?? $_GET['page'] ?? 1);
-        $limit = intval($params['limit'] ?? $_GET['limit'] ?? 50);
-        $search = $params['search'] ?? $_GET['search'] ?? '';
-        $filterRole = $params['role'] ?? $_GET['role'] ?? '';
-        $filterClient = $params['client'] ?? $_GET['client'] ?? '';
-        $filterStatus = $params['status'] ?? $_GET['status'] ?? '';
+        try {
+            // Paramètres de pagination
+            $page = intval($params['page'] ?? $_GET['page'] ?? 1);
+            $limit = intval($params['limit'] ?? $_GET['limit'] ?? 50);
+            $search = $params['search'] ?? $_GET['search'] ?? '';
+            $filterRole = $params['role'] ?? $_GET['role'] ?? '';
+            $filterClient = $params['client'] ?? $_GET['client'] ?? '';
+            $filterStatus = $params['status'] ?? $_GET['status'] ?? '';
 
-        // Paramètres de tri
-        $sortBy = $params['sortBy'] ?? $_GET['sortBy'] ?? '';
-        $sortOrder = $params['sortOrder'] ?? $_GET['sortOrder'] ?? '';
+            // Paramètres de tri
+            $sortBy = $params['sortBy'] ?? $_GET['sortBy'] ?? '';
+            $sortOrder = $params['sortOrder'] ?? $_GET['sortOrder'] ?? '';
 
-        // Pagination forcée pour éviter la surcharge mémoire
-        if ($limit > 100) $limit = 100;
-        if ($page < 1) $page = 1;
+            // Pagination forcée pour éviter la surcharge mémoire
+            if ($limit > 100) $limit = 100;
+            if ($page < 1) $page = 1;
 
-        $offset = ($page - 1) * $limit;
+            $offset = ($page - 1) * $limit;
 
-        // Récupérer les utilisateurs avec pagination et tri
-        $result = $this->model->findAllPaginated($offset, $limit, $search, $filterRole, $filterClient, $filterStatus, $sortBy, $sortOrder);
-        $users = $result['users'];
-        $total = $result['total'];
+            // Récupérer les utilisateurs avec pagination et tri
+            $result = $this->model->findAllPaginated($offset, $limit, $search, $filterRole, $filterClient, $filterStatus, $sortBy, $sortOrder);
+            $users = $result['users'];
+            $total = $result['total'];
+
+            // Normaliser les noms pour compatibilité frontend (support both naming conventions)
+            foreach ($users as &$user) {
+                if (isset($user['firstname']) && !isset($user['first_name'])) {
+                    $user['first_name'] = $user['firstname'];
+                }
+                if (isset($user['lastname']) && !isset($user['last_name'])) {
+                    $user['last_name'] = $user['lastname'];
+                }
+            }
+        } catch (\Exception $e) {
+            error_log("Error in UserController::list() - " . $e->getMessage());
+            return [
+                'success' => false,
+                'error' => 'Erreur lors de la récupération des utilisateurs: ' . $e->getMessage()
+            ];
+        }
 
         // Ajouter les calculs financiers pour chaque utilisateur
         foreach ($users as &$user) {
-            if (isset($user['salary']) && isset($user['tjm'])) {
-                $pays = $user['country'] ?? 'Suisse';
-                $salaire = floatval($user['salary']);
-                $tjm = floatval($user['tjm']);
+            $pays = $user['country'] ?? 'Suisse';
+            $salaire = isset($user['salary']) ? floatval($user['salary']) : 0;
+            $tjm = isset($user['tjm']) ? floatval($user['tjm']) : 0;
 
-                // Utiliser le service financier pour les calculs
-                $user['cout_employeur_mensuel'] = FinancialService::getCoutEmployeurMensuel($salaire, $pays);
-                $user['cout_employeur_journalier'] = FinancialService::getCoutEmployeurJournalier($salaire, $pays);
-                $user['marge_mensuelle'] = FinancialService::getMargeMensuelle($tjm, $salaire, $pays);
-                $user['taux_marge'] = FinancialService::getTauxMarge($tjm, $salaire, $pays);
+            try {
+                // Calculer le coût employeur même si le TJM est nul (pour afficher dans la colonne)
+                if ($salaire > 0) {
+                    $user['cout_employeur_mensuel'] = FinancialService::getCoutEmployeurMensuel($salaire, $pays);
+                    $user['cout_employeur_journalier'] = FinancialService::getCoutEmployeurJournalier($salaire, $pays);
+                } else {
+                    $user['cout_employeur_mensuel'] = null;
+                    $user['cout_employeur_journalier'] = null;
+                }
+
+                // Calculer la marge si au moins le salaire est défini (la marge peut être négative si TJM = 0)
+                if ($salaire > 0) {
+                    $user['marge_mensuelle'] = FinancialService::getMargeMensuelle($tjm, $salaire, $pays);
+                    $user['taux_marge'] = FinancialService::getTauxMarge($tjm, $salaire, $pays);
+                } else {
+                    $user['marge_mensuelle'] = null;
+                    $user['taux_marge'] = null;
+                }
+
                 $user['charges_rate'] = FinancialService::getTauxCharges($pays) * 100; // en pourcentage
                 $user['drapeau'] = FinancialService::getDrapeau($pays);
+            } catch (\Exception $e) {
+                error_log("Error calculating financial data for user {$user['id']}: " . $e->getMessage());
+                // Valeurs par défaut en cas d'erreur
+                $user['cout_employeur_mensuel'] = null;
+                $user['cout_employeur_journalier'] = null;
+                $user['marge_mensuelle'] = null;
+                $user['taux_marge'] = null;
+                $user['charges_rate'] = 0;
+                $user['drapeau'] = '🇨🇭';
             }
         }
 
@@ -253,5 +293,74 @@ class UserController
         }
 
         return ['success' => false, 'error' => 'Erreur lors de la mise à jour'];
+    }
+
+    public function export()
+    {
+        try {
+            // Récupérer TOUS les utilisateurs sans pagination
+            $result = $this->model->findAllPaginated(0, 10000, '', '', '', '', '', '');
+            $users = $result['users'];
+
+            // Définir les en-têtes CSV
+            $filename = 'utilisateurs_helios_' . date('Y-m-d_H-i-s') . '.csv';
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+
+            // Créer le flux de sortie
+            $output = fopen('php://output', 'w');
+
+            // Ajouter le BOM UTF-8 pour Excel
+            fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
+
+            // En-têtes de colonnes
+            $headers = [
+                'ID',
+                'Prénom',
+                'Nom',
+                'Email',
+                'Rôle',
+                'Client',
+                'Salaire',
+                'TJM',
+                'Pays',
+                'Statut',
+                'Date de création',
+                'Dernière mise à jour'
+            ];
+            fputcsv($output, $headers, ';');
+
+            // Données
+            foreach ($users as $user) {
+                $row = [
+                    $user['id'] ?? '',
+                    $user['first_name'] ?? $user['firstname'] ?? '',
+                    $user['last_name'] ?? $user['lastname'] ?? '',
+                    $user['email'] ?? '',
+                    $user['role'] ?? '',
+                    $user['client_name'] ?? '',
+                    $user['salary'] ? number_format($user['salary'], 2, ',', ' ') : '',
+                    $user['tjm'] ? number_format($user['tjm'], 2, ',', ' ') : '',
+                    $user['country'] ?? '',
+                    $user['status'] ?? 'actif',
+                    isset($user['created_at']) ? date('d/m/Y H:i', strtotime($user['created_at'])) : '',
+                    isset($user['updated_at']) ? date('d/m/Y H:i', strtotime($user['updated_at'])) : ''
+                ];
+                fputcsv($output, $row, ';');
+            }
+
+            fclose($output);
+            exit; // Important pour ne pas ajouter de contenu supplémentaire
+        } catch (\Exception $e) {
+            error_log("Error in UserController::export() - " . $e->getMessage());
+            header('HTTP/1.1 500 Internal Server Error');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Erreur lors de l\'export: ' . $e->getMessage()
+            ]);
+            exit;
+        }
     }
 }
